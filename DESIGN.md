@@ -526,7 +526,9 @@ index, `n` a fixnum and `x` any value:
 - `(bytes->string b n)` is the string of the first `n` bytes of `b`. A byte
   above 127 among them is `value out of range`. `(string-byte s i)` reads one
   byte of a string.
-- `(symbol s)` is the symbol named `s`.
+- `(symbol s)` is the symbol named `s`. `(symbol "nil")` is no exception, as in
+  Clojure: it is a symbol, not `nil`, and no source text reads as it. `symbol`
+  therefore needs no special case on either side.
 - `(read-file s)` returns a bytevector. `(write-file s b)` and
   `(write stream b)`, with `stream` 1 for stdout or 2 for stderr, take a whole
   bytevector.

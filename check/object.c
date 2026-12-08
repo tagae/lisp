@@ -144,6 +144,8 @@ static void check_symbols(void)
     CHECK(symbol("ab") != abc);
     CHECK(has_type(empty, TYPE_SYMBOL));
     CHECK(symbol("") == empty);
+    CHECK(has_type(symbol("nil"), TYPE_SYMBOL));
+    CHECK(symbol("nil") != NIL);
 
     /* The name is a copy of what was interned. */
     name[0] = 'x';

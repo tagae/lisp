@@ -1,6 +1,10 @@
 /*
  * Symbols are interned: there is one for each name, so that identity compares them. Each also holds
  * the value of the global variable that it names.
+ *
+ * Any name has its symbol, `nil` included: that symbol is not the value `nil`, and no source text
+ * reads as it. Whoever reads source must therefore turn the word `nil` into the value, not intern
+ * it.
  */
 
 #ifndef SYMBOL_H
