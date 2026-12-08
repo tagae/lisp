@@ -1,0 +1,11 @@
+# See https://editorconfig.org.
+
+root = true
+
+[*.md]
+max_line_length = 100
+
+[*.{sh,bash,fish}]
+indent_style = space
+indent_size = 4
+tab_width = 4
