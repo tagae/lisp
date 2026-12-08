@@ -21,6 +21,7 @@ interpreters := $(COMPILERS:%=build/%/interpreter)
 library_sources := $(filter-out interpreter/main.c,$(interpreter_sources))
 lexer_checks := $(COMPILERS:%=build/%/check-lexer)
 object_checks := $(COMPILERS:%=build/%/check-object)
+reader_checks := $(COMPILERS:%=build/%/check-reader)
 
 interpreter: $(interpreters)
 
@@ -37,10 +38,14 @@ build/%/check-object: check/object.c $(library_sources) $(interpreter_headers)
 	mkdir -p $(dir $@)
 	$* $(CFLAGS) -o $@ check/object.c $(library_sources)
 
-test: interpreter $(lexer_checks) $(object_checks)
+build/%/check-reader: check/reader.c $(library_sources) $(interpreter_headers)
+	mkdir -p $(dir $@)
+	$* $(CFLAGS) -o $@ check/reader.c $(library_sources)
+
+test: interpreter $(lexer_checks) $(object_checks) $(reader_checks)
 	check/interpreter $(interpreters)
-	set -e; for check in $(lexer_checks) $(object_checks); do $$check; done
-	check/errors $(object_checks)
+	set -e; for check in $(lexer_checks) $(object_checks) $(reader_checks); do $$check; done
+	check/errors $(COMPILERS:%=build/%)
 
 clean:
 	rm -rf build/

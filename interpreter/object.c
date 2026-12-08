@@ -52,6 +52,11 @@ value pair_rest(value pair)
     return words_of(pair)[1];
 }
 
+void pair_set_rest(value pair, value rest)
+{
+    words_of(pair)[1] = rest;
+}
+
 value make_object(enum type type, uint64_t length, uint64_t words)
 {
     /* The header is one word more. The heap refuses long before that addition could wrap. */

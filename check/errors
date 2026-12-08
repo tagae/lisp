@@ -1,15 +1,16 @@
 #!/bin/sh
 
-# Checks that every error has its message and its exit status, and that asking for more memory than
-# the heap can hold is one of them. An error ends the process, so each takes a run of check-object
-# (see object.c), of every build that is given.
+# Checks that every error has its message and its exit status, that asking for more memory than the
+# heap can hold is one of them, and which error the reader reports for a source. An error ends the
+# process, so each case takes a run of check-object or check-reader (see object.c and reader.c), for
+# every build that is given.
 #
-# Usage, from the repository root: check/errors build/<compiler>/check-object... (`make test`)
+# Usage, from the repository root: check/errors build/<compiler>... (`make test`)
 
 set -o errexit -o nounset
 
 [ $# -gt 0 ] || {
-    echo "Usage: $0 build/<compiler>/check-object..." >&2
+    echo "Usage: $0 build/<compiler>..." >&2
     exit 2
 }
 
@@ -28,7 +29,8 @@ expect() {
     fi
 }
 
-for program; do
+for build; do
+    program=$build/check-object
     while read -r status message; do
         expect "$status" "$message" fail "$status"
     done <<END
@@ -57,6 +59,23 @@ END
     for exhaust in exhaust-bytes exhaust-vector exhaust-object; do
         expect 39 'out of memory' $exhaust
     done
+
+    program=$build/check-reader
+    for source in ')' 'a)' '(' '(a (b)' "'" "(')" "a '"; do
+        expect 16 'unbalanced form' read "$source"
+    done
+    expect 10 'non-ASCII byte' read "$(printf '(a \303\251')"
+    expect 11 'bad character' read '[a]'
+    expect 12 'bad escape' read '"\t"'
+    expect 13 'unterminated string' read '(a "b)'
+    expect 14 'bad integer' read '(1+ 2)'
+    expect 15 'integer out of range' read '1152921504606846976'
+    # The first error in the source is the one reported.
+    expect 16 'unbalanced form' read ') ['
+    expect 11 'bad character' read '( ['
+    # One level more than the reader allows.
+    expect 38 'stack overflow' nest-lists 10001
+    expect 38 'stack overflow' nest-quotes 10001
 done
 
 [ -z "$failed" ]

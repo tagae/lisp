@@ -57,6 +57,9 @@ value make_pair(value first, value rest);
 value pair_first(value pair);
 value pair_rest(value pair);
 
+/* Only for whoever is building a list, which nothing else sees yet: pairs are immutable. */
+void pair_set_rest(value pair, value rest);
+
 /* An object with a header, followed by `words` words, all zero. */
 value make_object(enum type type, uint64_t length, uint64_t words);
 
