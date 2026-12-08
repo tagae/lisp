@@ -15,7 +15,7 @@ set -o errexit -o nounset
 }
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "${work:?}"' EXIT
 
 failed=
 host="$(uname -s) $(uname -m)"

@@ -25,7 +25,7 @@ set -o errexit -o nounset
 
 root=$(pwd)
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "${work:?}"' EXIT
 
 # limited COMMAND...: gives a compiled program a minute, so that one that loops fails the check.
 limited() {
@@ -100,7 +100,7 @@ cmp -s "$work/lc2" "$work/lc3" || fail 'lc2 and lc3 differ'
 
 # build SOURCE...: compiles a program into $work/program, afresh. Returns the compiler's status.
 build() {
-    rm -f "$work/program"
+    rm -f "${work:?}/program"
     # shellcheck disable=SC2046
     limited "$work/lc2" -- $target "$work/program" $(runtime $target) "$@" \
         >"$work/stdout" 2>"$work/stderr"

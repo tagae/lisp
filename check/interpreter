@@ -17,7 +17,7 @@ set -o errexit -o nounset
 . check/messages
 
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "${work:?}"' EXIT
 
 unset INTERPRETER_CHECK_OVERFLOW INTERPRETER_REPORT_HEAP
 
