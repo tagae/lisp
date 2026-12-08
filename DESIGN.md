@@ -27,7 +27,8 @@ one-command build from source.
 - **Toolchain-independent** — no C compiler, no assembler, no linker in the
   build: each stage compiles the next with nothing else. The only external
   dependency is a C compiler, to build the interpreter that starts the chain,
-  plus the kernel (on macOS, possibly also libSystem: see [macOS](#macos)).
+  plus the kernel (on macOS, also dyld and libSystem, which the kernel
+  requires in every process: see [macOS](#macos)).
 - **A minimal C interpreter** — the interpreter is the only part of the
   project that is not written in the language itself, so it is kept as small
   as possible. Whatever can be written in Lisp-0 is, and Lisp-0 has nothing
@@ -89,55 +90,66 @@ on every machine, so nothing in the output is specific to a board.
 CPU model with no extensions beyond ARMv8.0-A, such as `-cpu cortex-a57`. Not
 `-cpu max`, which enables every extension QEMU knows, so code that used one
 by accident would still pass. Whatever runs there should run on any arm64
-Linux machine: boards, cloud instances, CI runners.
+Linux machine: boards, cloud instances, CI runners. A named CPU model runs only
+under emulation (TCG), since KVM offers only `-cpu host`, so the reference
+catches an accidental extension but is slow: the chain also runs natively on
+arm64 hardware.
 
-**The host can be anything.** The interpreter is portable C, so stage 1 can be
-produced on any machine, for either target. Running lc1 and the later stages
-needs the target's own system: arm64 Linux, native or emulated, or arm64
-macOS. `qemu-aarch64` user-mode emulation runs the static Linux binaries
-directly on a non-ARM host and is a cheap way to run the chain, but it is not
-the reference: it uses the host's page size and implements the syscalls
-itself.
+**The host can be any 64-bit machine.** The interpreter is portable C, so
+stage 1 can be produced on any such machine, for either target. Running lc1
+and the later stages needs the target's own system: arm64 Linux, native or
+emulated, or arm64 macOS. `qemu-aarch64` user-mode emulation runs the static
+Linux binaries directly on a non-ARM host and is a cheap way to run the chain,
+but it is not the reference: it uses the host's page size and implements the
+syscalls itself.
 
 ### macOS
 
 The macOS target is arm64 Mach-O, for Apple silicon. Intel Macs are not a
 target. As with the ELF, the compiler writes the file directly: no object
 files, no linker. A compiler run names its target on the command line, since
-Lisp-0 has no way to ask which system it runs on. Three things differ from
+Lisp-0 has no way to ask which system it runs on. Four things differ from
 Linux, and only the writer, the runtime and the emitted `syscall` sequence see
 them:
 
-- **The file.** A Mach-O executable replaces the ELF. Its segments are aligned
-  to 16 KB. The kernel is likely to refuse a segment that is both writable and
-  executable, so code and data go in separate segments, unlike the single RWX
-  segment of the ELF.
-- **The signature.** arm64 macOS runs only signed code. An ad-hoc signature,
-  which is a hash of every page and needs no certificate, is enough. Apple's
-  tools add it, and to stay free of them the compiler writes it itself. That
-  puts a SHA-256 in the prelude, which stage 1 runs under an interpreter that
-  never frees memory: its time and memory count against stage 1. The fallback
-  is a `codesign -s -` step in the macOS build, which gives up toolchain
-  independence there.
+- **Loading.** A release macOS kernel loads an arm64 executable only through
+  dyld, and dyld stops any program that does not link libSystem. The file
+  therefore names dyld (`LC_LOAD_DYLINKER`) and `libSystem.B.dylib`
+  (`LC_LOAD_DYLIB`), and dyld calls its entry point (`LC_MAIN`) like a C
+  `main`. It imports nothing from libSystem: its initialisers run before the
+  entry point, and the runtime uses nothing else of it.
+- **The file.** A Mach-O executable replaces the ELF. A 4 GB `__PAGEZERO` is
+  mandatory and segments are aligned to 16 KB. The kernel refuses a mapping
+  that is both writable and executable, so code and data are in separate
+  segments, as in the ELF.
+- **The signature.** arm64 macOS runs only signed code. An ad-hoc signature
+  needs no certificate: one CodeDirectory of SHA-256 hashes over 4 KB pages,
+  at the end of `__LINKEDIT`. To stay free of Apple's tools the compiler writes
+  it itself (Go does it in under 300 lines), which puts a SHA-256 in the
+  prelude. Stage 1 runs it under the interpreter, so its time and memory count
+  against stage 1, and it is written to allocate little.
 - **The system interface.** Apple supports libSystem, not the syscall
-  interface. A raw syscall also follows another convention from Linux's: the
-  number in `x16`, `svc #0x80` to trap, and an error flagged in the carry bit.
-  `syscall` keeps the meaning that Lisp-0 gives it, and the code generator
-  emits the sequence for the target, returning `-errno` as on Linux. The
-  numbers differ, so the runtime's layer over the system (the bodies of the
-  duals, start-up, the heap reservation) is one per target.
+  interface, but the kernel accepts a raw syscall from any code. Its convention
+  differs from Linux's: the number in `x16`, `svc #0x80` to trap, and an error
+  flagged in the carry bit. `syscall` keeps the meaning that Lisp-0 gives it,
+  and the code generator emits the sequence for the target, returning `-errno`
+  as on Linux. The numbers differ, so the runtime's layer over the system (the
+  bodies of the duals, start-up, the heap and the stack) is one per target.
 
-The first choice is raw syscalls on macOS too, because it leaves the no-libc
-rule, the primitives and the structure of the runtime as they are. It relies
-on an interface that Apple does not promise to keep.
+Raw syscalls keep the no-libc rule, the primitives and the structure of the
+runtime as they are on Linux. They rely on an interface that Apple does not
+promise to keep, but the few the runtime needs (`read`, `write`, `open`,
+`close`, `mmap`, `mprotect`, `sigaction`, `sigaltstack`, `sigreturn`, `exit`)
+are old BSD calls. Since libSystem is in the process anyway, moving the duals
+onto its functions would only add imports to the writer.
 
 **Open until step 2 of [Milestones](#milestones).** Hand-emit a print-and-exit
-Mach-O and run it on the Mac, to find out whether a Mach-O with no dyld and no
-libSystem runs on current macOS, whether it needs separate segments, and what
-an acceptable ad-hoc signature contains. If raw syscalls fail, the writer gains
-the dynamic-linking load commands and imports from libSystem the few functions
-that the duals need. The toolchain-independent goal then reads "plus the kernel
-and libSystem" on macOS.
+Mach-O and run it on the Mac, to settle the minimal set of load commands, and
+whether the image must be position-independent (`MH_PIE`). If it must, dyld
+slides it, and the pointers in its static data (quoted constants, the symbols
+that seed the symbol table) are rebased at start-up. Code is not affected,
+since it reaches static data PC-relatively (see
+[Code generation notes](#code-generation-notes)).
 
 ### Page size
 
@@ -146,17 +158,17 @@ distributions differ in which they ship. A layout that only works for 4 KB
 passes on most machines and fails on the rest, so the output must work with
 all three:
 
-- The ELF has a single RWX `PT_LOAD` segment starting at file offset 0. Its
-  `p_vaddr ≡ p_offset (mod page size)` holds trivially for any page size.
-- If more segments are ever added, each keeps `p_vaddr ≡ p_offset (mod 64 KB)`
-  and `p_align = 64 KB`, which covers 4, 16 and 64 KB kernels.
+- The ELF has two `PT_LOAD` segments: code, readable and executable, from file
+  offset 0, and data, readable and writable. Each has
+  `p_vaddr ≡ p_offset (mod 64 KB)` and `p_align = 64 KB`, which covers 4, 16
+  and 64 KB kernels. A `PT_GNU_STACK` asks for a non-executable stack.
 - The runtime never hardcodes 4096. Mapping sizes and addresses are rounded to
   64 KB, or to the page size read from the auxiliary vector (`AT_PAGESZ`).
 
 macOS on Apple silicon uses 16 KB pages, the size that the 4 KB and 64 KB
 kernels of the reference platform leave untested: running natively on a Mac
-covers it. Rounding to 64 KB suits macOS, which has no auxiliary vector to read
-the page size from.
+covers it. Rounding to 64 KB suits macOS, whose start-up information has no
+page size.
 
 ## The governing principle: two independent axes
 
@@ -182,7 +194,8 @@ meaning of the compiler's own code.
 
 **Lisp-0 is defined in full before any code is written, and frozen at the
 fixed point.** Between the two it can be amended, each change with its reason
-recorded here.
+recorded here. After the freeze, a defect found in this definition is fixed
+only by writing down what both implementations already do.
 
 ### Two compilers
 
@@ -191,10 +204,11 @@ byte-for-byte invariant applies to it alone.
 
 It accepts a **middle language**, defined once: Lisp-0 plus macros, local
 mutation, rest parameters and whatever data types the second compiler needs.
-Once it accepts the middle language, the bootstrap compiler stops growing.
-This bounds the time and memory of stage 1 by design: stage 1 runs the whole
-bootstrap compiler under a plain tree-walking interpreter, and the interpreter
-is not made faster to keep up.
+A macro cannot take the name of a special form or of a Lisp-0 global, so the
+compiler's own source keeps its meaning. Once it accepts the middle language,
+the bootstrap compiler stops growing. This bounds the time and memory of
+stage 1 by design: stage 1 runs the whole bootstrap compiler under a plain
+tree-walking interpreter, and the interpreter is not made faster to keep up.
 
 The **second compiler** is written in the middle language and compiled by the
 bootstrap compiler. It implements the full language: the richer syntax,
@@ -210,10 +224,11 @@ second compiler as the bootstrap compiler builds it, and sc2 the build that
 sc1 makes of the second compiler's source. sc1 does not collect, so it must
 compile the second compiler within one heap; sc2 is the first build that
 collects. If sc1 does not fit, that first build is trimmed (its optimizer
-left off, for instance). A collector in the bootstrap runtime is the last
-resort, and it would bring back what this rule removes: a set of compile-only
-primitives that is enough to write one, constructs guaranteed not to allocate,
-an allocation slow path and a root region.
+left off, for instance), for good: every build of sc2 goes through sc1. A
+collector in the bootstrap runtime is the last resort, and it would bring back
+what this rule removes: a set of compile-only primitives that is enough to
+write one, constructs guaranteed not to allocate, an allocation slow path and
+a root region.
 
 ## Lisp-0
 
@@ -230,8 +245,8 @@ the code generator.
 `cond` are implicit `do`s. `if` may leave out its else branch, which is then
 `nil`. `(and)` is `t`. `(do)`, `(or)`, `(cond)` and a `cond` of which no clause
 matches are `nil`. `def` and `set!` return `nil`. The names of the special
-forms are reserved, and so is `t`: they cannot name a global, a parameter or a
-`let` binding.
+forms and of the [compile-only primitives](#primitives) are reserved, and so
+are `t` and `nil`: they cannot name a global, a parameter or a `let` binding.
 
 Their shapes, where `...` is any number of expressions and `else` is optional:
 
@@ -252,8 +267,8 @@ An empty body gives `nil`. A name repeated among the parameters of a `fn` or
 the bindings of a `let` makes the form malformed. A last `cond` clause whose
 test is `t` catches what the others do not.
 
-**Data**: pairs, interned symbols, fixnums, strings, bytevectors, functions
-and `nil`.
+**Data**: pairs, interned symbols, fixnums, strings, bytevectors, vectors,
+functions and `nil`.
 
 **Left out**, and why:
 
@@ -263,8 +278,6 @@ and `nil`.
   path.
 - *`quasiquote`.* It needs three more reader characters and a recursive
   special form on both sides. The compiler builds lists with `pair`.
-- *Vectors.* Pairs and bytevectors are enough for the compiler. Vectors come
-  with the middle language.
 - *Booleans and a separate empty list.* See [Truthiness](#semantic-rules).
 - *A character type, and anything outside ASCII.*
 - *Rest parameters and `apply`.*
@@ -280,13 +293,14 @@ confirmed.
 ### Semantic rules
 
 The interpreter and the compiled runtime must agree on all of these. Anything
-not defined here is an error, and the compiler source never does it.
+not defined here is undefined, and the compiler source never does it.
 
 **Truthiness.** `nil` is the only falsy value, and it is also the empty list:
-a list is `nil` or a pair. There are no booleans. Predicates return the symbol
-`t`, whose value is itself and cannot be changed. Every value other than `nil`
-is true, including the empty string, the empty bytevector and zero. `if` is
-therefore a comparison with one word.
+a list is `nil` or a pair. It is written `nil` or `()`, and it is not a
+symbol. There are no booleans. Predicates return the symbol `t`, whose value
+is itself and cannot be changed. Every value other than `nil` is true,
+including the empty string, the empty bytevector and zero. `if` is therefore
+a comparison with one word.
 
 `first` and `rest` of `nil` are `nil`. Of anything else that is not a pair
 they are an error.
@@ -294,10 +308,12 @@ they are an error.
 **Immutable data.** Pairs, strings and symbols are immutable: there is no
 `set-first!` and no `string-set!`. A string of a length not known in advance
 is accumulated in a bytevector and converted once, by `bytes->string`.
-Mutation exists only in two explicit places:
+Mutation exists only in three explicit places:
 
-- bytevectors, which are mutable buffers (the assembler writes into one and
-  patches fixups in it, and the compiler's tables are built on them);
+- bytevectors, which are mutable buffers of bytes (the assembler writes into
+  one and patches fixups in it);
+- vectors, which are mutable buffers of values (the compiler's tables are
+  built on them and on bytevectors);
 - global variables, through `set!`.
 
 **Strings.** A string is an immutable sequence of bytes, each in 0–127.
@@ -352,10 +368,11 @@ which does not affect the bootstrap.
 with another number is an error. This also holds for primitives: `+` takes
 two operands.
 
-**Evaluation order.** The order in which the operator and the operands of a
-call are evaluated is unspecified, and so is the order of the bindings of a
-`let`. The compiler source never depends on either: where order matters, it is
-written with `do` or nested `let`s.
+**Evaluation order is left to right.** A call evaluates its operator, then
+its operands, then checks that the operator is a function and the number of
+arguments. A `let` evaluates its bindings in order, then its body. A primitive
+checks its operands from left to right, the type of each before its range. A
+form that could fail in two ways therefore fails the same way on both sides.
 
 **Proper tail calls.** Lisp-0 has no loop construct, so every loop is
 recursion, and proper tail calls are part of the language.
@@ -367,31 +384,41 @@ recursion, and proper tail calls are part of the language.
 - The code generator tears down the frame and branches with `b`, not `bl`.
 
 Without this, neither the interpreter nor lc1 could loop over a source file of
-any size: every iteration would use a stack frame, and both run on an 8 MB
-default stack.
+any size: every iteration would use a stack frame.
 
 **Identity is the only equality.** `identical?` compares two words: pointer
-identity for heap objects, value equality for fixnums, symbols and `nil`. The
-interpreter uses the runtime's tagged words as its values, so both sides do
-the same comparison. Comparing strings by content is a Lisp-0 function in the
-prelude.
+identity for heap objects, symbols included since they are interned, and value
+equality for fixnums and `nil`. The interpreter uses the runtime's tagged
+words as its values, so both sides do the same comparison. Comparing strings
+by content is a Lisp-0 function in the prelude.
 
 **Quoted constants are immutable.** A literal can only be a pair, a symbol, a
 fixnum, a string or `nil`, all of which are immutable. There is no bytevector
-literal.
+or vector literal.
+
+**Each literal is one object.** Evaluating an occurrence of a literal again
+gives the same object, and no other occurrence gives it: equal literals are
+never merged. Symbols are the exception, since they are interned.
+`symbol-name` gives the same string for a symbol every time, and nothing else
+gives that string.
 
 **Fixnum arithmetic.**
 
 - Fixnums are 61-bit signed integers, stored as tagged 64-bit words with tag
   zero (the value times 8).
-- Overflow is undefined, and the compiler source never relies on wraparound.
-  Both sides add, subtract and multiply tagged words modulo 2⁶⁴, so an
-  accidental overflow wraps at 61 bits in the same way on both sides.
-- In the interpreter all of this is done on `uint64_t`. C leaves signed
-  overflow, left-shifting a negative value and `INT64_MIN / -1` undefined, and
-  right-shifting a negative value implementation-defined. The interpreter
-  converts to `int64_t` only to compare and divide, implements arithmetic right
-  shift explicitly, and never relies on compiler flags such as `-fwrapv`.
+- Overflow is undefined, in `+`, `-`, `*`, `shift-left` and `quotient` (of
+  the smallest fixnum by −1), and the compiler source never relies on
+  wraparound. Both sides compute on tagged words modulo 2⁶⁴, so an accidental
+  overflow wraps at 61 bits in the same way on both sides, and lc1 == lc2
+  cannot reveal it. The interpreter therefore has a mode in which overflow
+  stops the program, and the self-compile runs in it in CI.
+- In the interpreter all of this is done on `uint64_t`, with no signed type.
+  C leaves signed overflow, left-shifting a negative value and
+  `INT64_MIN / -1` undefined, and right-shifting a negative value and
+  converting a word above `INT64_MAX` to `int64_t` implementation-defined. `<`
+  compares with the sign bits flipped, division works on magnitudes, and
+  arithmetic right shift is implemented explicitly. Nothing relies on compiler
+  flags such as `-fwrapv`.
 - Division and remainder truncate toward zero, which matches both ARM64 `sdiv`
   and C99 `/` and `%`. Dividing by zero is an error: `sdiv` returns 0 without
   trapping, and in C it is undefined.
@@ -419,7 +446,7 @@ wrong in the source itself:
 | 15     | `integer out of range`   | a literal that does not fit a fixnum              |
 | 16     | `unbalanced form`        | an unclosed list, a stray `)`, a lone `'`         |
 | 17     | `malformed special form` | wrong shape, inner `def`, `set!` of a local       |
-| 18     | `reserved name`          | `t` or a special form's name used as a variable   |
+| 18     | `reserved name`          | a reserved name used as a variable                |
 | 19     | `already defined`        | `def` of a defined name                           |
 | 20     | `cannot set a primitive` | `set!` of a primitive                             |
 
@@ -440,7 +467,7 @@ these errors against lc1 alone.
 | 31     | `not a function`            | calling anything else                   |
 | 32     | `wrong number of arguments` | an arity mismatch                       |
 | 33     | `wrong type`                | an operand of the wrong type            |
-| 34     | `index out of range`        | an index outside a string or bytevector |
+| 34     | `index out of range`        | an index outside a string or a buffer   |
 | 35     | `value out of range`        | a number that a primitive cannot accept |
 | 36     | `division by zero`          | `quotient` or `remainder` by zero       |
 | 37     | `shift count out of range`  | a shift count outside 0–63              |
@@ -450,45 +477,55 @@ these errors against lc1 alone.
 | 41     | `cannot write file`         | `write-file` fails                      |
 | 42     | `write failed`              | `write` fails                           |
 
-**Stack overflow** is one of these errors, but also a resource limit: the depth
-at which it happens is not defined and differs between the two sides. The
-differential corpus checks that unbounded recursion fails, never where. Each
-side detects it in its cheapest way:
+**Stack overflow and out of memory** are errors of the table, but also
+resource limits: where they happen is not defined and differs between the two
+sides. The differential corpus checks that unbounded recursion and allocation
+fail, never where. Each side detects stack overflow in its cheapest way:
 
-- Compiled code has no check on calls. An inaccessible guard region below the
-  stack makes the overflow fault, and a signal handler on an alternate stack
-  reports the error. The kernel does not call a handler as Lisp functions are
-  called, so its entry is settled before the freeze. Installing it with raw
-  syscalls on macOS is untested.
-- The interpreter counts its recursion depth, since portable C99 offers neither
-  guard regions nor an alternate stack.
+- Compiled code has no check on calls. At start-up the runtime maps a stack of
+  its own, 8 MB with an inaccessible guard region below it, and moves `sp`
+  onto it. The depth then depends neither on `ulimit -s` nor on the kernel's
+  stack guard gap, which is 16 MB on 64 KB-page kernels. An overflow faults in
+  the guard (SIGSEGV on Linux, SIGBUS on macOS), and a handler on an
+  alternate stack checks the faulting address and reports the error. No frame
+  is larger than the guard. The kernel does not call a handler as Lisp
+  functions are called, so its entry is settled before the freeze. On macOS
+  the runtime also provides the trampoline through which the kernel calls
+  the handler.
+- The interpreter counts its recursion depth, and its reader counts nesting,
+  since portable C99 offers neither guard regions nor an alternate stack.
 
 ### Primitives
 
-About thirty, and each exists because it cannot be written in Lisp-0:
+About forty. Each exists because it cannot be written in Lisp-0, except a few
+such as `bit-or` and `remainder`, which would cost too much written in it:
 
-| Group | Primitives |
-|---|---|
-| Pairs | `pair`, `first`, `rest`, `pair?` |
-| Types and identity | `identical?`, `symbol?`, `string?`, `bytes?`, `integer?` |
-| Arithmetic | `+`, `-`, `*`, `quotient`, `remainder`, `<` |
-| Bits | `bit-and`, `bit-or`, `shift-left`, `shift-right` |
-| Strings | `string-length`, `string-byte`, `bytes->string` |
-| Bytevectors | `bytes`, `bytes-length`, `bytes-get`, `bytes-set!` |
-| Symbols | `symbol`, `symbol-name` |
-| System | `read-file`, `write-file`, `write`, `arguments`, `exit` |
+| Group              | Primitives                                                          |
+|--------------------|---------------------------------------------------------------------|
+| Pairs              | `pair`, `first`, `rest`, `pair?`                                    |
+| Types and identity | `identical?`, `symbol?`, `string?`, `bytes?`, `vector?`, `integer?` |
+| Arithmetic         | `+`, `-`, `*`, `quotient`, `remainder`, `<`                         |
+| Bits               | `bit-and`, `bit-or`, `shift-left`, `shift-right`                    |
+| Strings            | `string-length`, `string-byte`, `bytes->string`                     |
+| Bytevectors        | `bytes`, `bytes-length`, `bytes-get`, `bytes-set!`                  |
+| Vectors            | `vector`, `vector-length`, `vector-get`, `vector-set!`              |
+| Symbols            | `symbol`, `symbol-name`                                             |
+| System             | `read-file`, `write-file`, `write`, `arguments`, `exit`             |
 
 The last two groups are the **duals** (see below). Everything else that the
 compiler uses (list functions, string comparison, number parsing and printing,
 hash tables, formatted output) is Lisp-0 code in the prelude.
 
-**Parameters.** `b` is a bytevector, `s` a string, `i` an index and `n` a
-fixnum:
+**Parameters.** `b` is a bytevector, `v` a vector, `s` a string, `i` an
+index, `n` a fixnum and `x` any value:
 
 - `(bytes n)` is a new bytevector of `n` zero bytes. `(bytes-get b i)` and
   `(bytes-set! b i n)`, with `n` in 0–255, read and write one byte.
-- `(bytes->string b n)` is the string of the first `n` bytes of `b`, each in
-  0–127. `(string-byte s i)` reads one byte of a string.
+- `(vector n)` is a new vector of `n` elements, each `nil`. `(vector-get v i)`
+  and `(vector-set! v i x)` read and write one element.
+- `(bytes->string b n)` is the string of the first `n` bytes of `b`. A byte
+  above 127 among them is `value out of range`. `(string-byte s i)` reads one
+  byte of a string.
 - `(symbol s)` is the symbol named `s`.
 - `(read-file s)` returns a bytevector. `(write-file s b)` and
   `(write stream b)`, with `stream` 1 for stdout or 2 for stderr, take a whole
@@ -497,7 +534,7 @@ fixnum:
   them is an error. `(exit n)` takes `n` in 0–255.
 - `shift-right` keeps the sign.
 
-`bytes-set!`, `write` and `write-file` return `nil`.
+`bytes-set!`, `vector-set!`, `write` and `write-file` return `nil`.
 
 **Primitives are values.** The name of a primitive is a global whose value is a
 function, which can be passed around and called like any other. `set!` of it is
@@ -509,7 +546,8 @@ access (read and write a word or a byte at an address, the address of an
 object, the stack pointer). The compiler emits them inline. They have no
 meaning under the interpreter, which does not know them: only the runtime uses
 them, and the interpreter never loads the runtime. Their set is frozen with
-the rest of Lisp-0, and only has to be enough for the duals and start-up.
+the rest of Lisp-0, and only has to be enough for the duals, start-up and the
+stack overflow handler.
 
 ## Source files and who runs them
 
@@ -554,7 +592,7 @@ program can observe the difference.
 
 Strict C99, using only `stdio.h`, `stdlib.h`, `string.h` and `stdint.h`. No
 compiler extensions, no reliance on compiler flags, no POSIX, so any C99
-compiler builds it on any host. It is needed for every build, forever.
+compiler builds it on any 64-bit host. It is needed for every build, forever.
 
 **It is as small as it can be**: about 1,000–1,500 lines. What keeps it small:
 
@@ -564,17 +602,27 @@ compiler builds it on any host. It is needed for every build, forever.
   its status. There is no recovery, so no `setjmp`.
 - **The compiler checks the source.** The interpreter leaves out the program
   errors that need code of their own (see [Errors](#semantic-rules)).
-- **No collector.** The heap is one block obtained from `malloc` and
-  bump-allocated, and nothing is freed. Running out is an error from the
-  table. If the self-compile does not fit, the compiler's source changes, not
-  the interpreter.
+- **No collector.** Nothing on the heap is freed. It grows in blocks obtained
+  from `malloc`, so no host has to grant it at once, and a reference into it
+  is an offset, never a C pointer (C99 makes `uintptr_t` optional). Running
+  out is an error from the table.
+- **Frames that cannot be captured are popped.** A function whose body
+  contains no `fn` form can never capture its frames. Its call frame and its
+  `let` frames go on a separate frame stack, which is reset on return and on a
+  tail call. All other frames are on the heap. Without this, the heap would
+  keep a frame for every call of the self-compile. If the self-compile still
+  does not fit, the compiler's source changes, not the interpreter.
 - **No optimization.** A variable is looked up by walking the environment
   frames each time. If stage 1 is too slow, the compiler's source changes.
 - **A reader for Lisp-0 only**: parentheses, `'`, symbols, integers, strings
   and comments.
-- **Ten special forms and about thirty primitives**, of fixed arity.
+- **Ten special forms and about forty primitives**, of fixed arity.
 - **Nothing that Lisp-0 code can do.** No list library, no string comparison,
   no number formatting: these are in the prelude.
+- **Two check modes**, chosen by environment variables: one stops on fixnum
+  overflow (see [Fixnum arithmetic](#semantic-rules)), and one reports the
+  heap's high-water mark at exit, so that the memory of stage 1 is watched
+  from the first prelude functions on.
 
 **Building with tcc is a requirement, checked in CI.** The interpreter is
 built with tcc and with gcc or clang, and the lc1 each build produces must be
@@ -592,22 +640,24 @@ the runtime's tags, header words and object layouts (see
 whole classes of divergence: `identical?` is a word comparison, fixnums wrap
 at 61 bits because they are tagged words, and the interpreter doubles as the
 reference for the heap layout that the compiled runtime can be checked
-against. The sharing covers data: pairs, strings and bytevectors. Functions
-and the insides of symbols may differ, which no program can observe.
+against. The sharing covers data: pairs, strings, bytevectors and vectors.
+Functions and the insides of symbols may differ, which no program can observe.
 
 **Structure.**
 
 - Global variables live in a value slot on each symbol.
-- Local environments are heap frames linked to their parent.
+- Local environments are frames linked to their parent, on the heap or on the
+  frame stack.
 - `eval` loops on tail positions (see
   [Proper tail calls](#semantic-rules)).
 - The symbol table hashes symbol names by their contents, never by address.
 
 **Stack.** The interpreter runs on the default C stack, typically 8 MB, the
 same size as compiled code's. Its depth limit is low enough to be reached
-before the C stack ends, whichever compiler built it. Deep non-tail recursion
-in the compiler source also fails under the interpreter at least as early as
-under lc1, which is the useful direction.
+before the C stack ends, whichever compiler built it: it is set from the
+largest `eval` frame among those compilers, tcc's unoptimised one included.
+Deep non-tail recursion in the compiler source also fails under the
+interpreter at least as early as under lc1, which is the useful direction.
 
 ## Bootstrap chain and verification
 
@@ -629,7 +679,9 @@ available as long as the compiler's source stays in Lisp-0.
 same binary run on the same input, so a mismatch means the compiled compiler is
 nondeterministic. The usual cause is address dependence: even in a non-PIE
 static binary, the stack and mmap'd regions are randomized (ASLR). Examples are
-hashing or ordering by pointer, or reading an uninitialized stack slot.
+hashing or ordering by pointer, or reading an uninitialized stack slot. lc3 is
+built with another environment and working directory than lc2, which move the
+initial stack.
 
 **Comparing lc1, lc2 and lc3 does not show which side is at fault.** If
 lc1 != lc2, the interpreter and the compiled runtime disagree on some operation
@@ -642,7 +694,9 @@ gives a correct lc1 from the interpreter and identical but wrong lc2 and lc3.
 runs under both the interpreter and lc1, and their output, their stderr and
 their exit status are compared. The first diverging program points at the
 faulty operation. Then the first differing function in the lc1 and lc2 diff
-points at where it is used.
+points at where it is used. A mistake that both sides share passes every
+comparison between them, so some programs also carry an expected result
+written by hand.
 
 Emitted binaries must be **deterministic**: no timestamps, paths, addresses, or
 iteration orders that differ between the interpreter and the compiled runtime.
@@ -656,10 +710,11 @@ and the invariant `lc1 == lc2` holds for each. The interpreter produces the
 same bytes for a target on every host, so the macOS lc1 that a Linux host
 builds is the one that the Mac builds.
 
-The full chain, including stage 1 and the differential corpus, runs in CI on
-the reference platform, with both a 4 KB and a 64 KB page kernel, and with the
-interpreter built by tcc as well as by gcc or clang. The macOS chain runs on an
-arm64 macOS runner.
+The full chain, including stage 1 and the differential corpus, runs in CI
+natively on arm64 Linux, and on the reference platform with both a 4 KB and a
+64 KB page kernel. The interpreter is built by tcc as well as by gcc or clang,
+and stage 1 runs in its overflow-checking mode. The macOS chain runs on an
+arm64 macOS runner, and its lc1 must be the one that a Linux host builds.
 
 ## Object model
 
@@ -667,20 +722,23 @@ Committed before any code generation:
 
 - **Tagged values**, shared identically by the interpreter and the runtime.
   The low 3 bits of a word are its tag: 0 for a fixnum, so arithmetic is a
-  bare machine operation, 1 for a pointer to a heap object, and 2 for `nil`,
-  which is the word 2. A single pointer tag leaves the type to the header.
-- **A header word on every heap object**: the type code in the low 8 bits and
-  the length in the 56 above. The length counts the fields of a pair, and the
-  bytes of a string or a bytevector.
-- **Layouts.** A pair is its header, `first` and `rest`. A string or a
-  bytevector is its header and its bytes, padded with zeros to 8 bytes. The
-  type codes are 1 for a pair, 2 for a symbol, 3 for a string, 4 for a
-  bytevector and 5 for a function.
-- **A contiguous bump-allocated heap**: reserve a large region up front with
-  lazy commit (`mmap` with `MAP_NORESERVE`, since a reservation larger than RAM
-  plus swap is otherwise refused under the default overcommit mode).
-  Allocating is a pointer bump and a limit check, and nothing is ever freed.
-  Running out is the `out of memory` error.
+  bare machine operation, 1 for a pair, 2 for `nil`, which is the word 2, and
+  3 for any other heap object, whose header gives its type. Pairs are most of
+  a heap that is never freed, so they have no header: `pair?` is a tag test,
+  and a pair takes 16 bytes rather than 24.
+- **A header word on every other heap object**: the type code in the low 8
+  bits and the length in the 56 above. The length counts the bytes of a string
+  or a bytevector, and the elements of a vector.
+- **Layouts.** A pair is `first` and `rest`. A string or a bytevector is its
+  header and its bytes, padded with zeros to 8 bytes. A vector is its header
+  and its elements. The type codes are 1 for a symbol, 2 for a string, 3 for a
+  bytevector, 4 for a vector and 5 for a function.
+- **A contiguous bump-allocated heap**: reserve a large region up front as
+  inaccessible (`PROT_NONE`), which no system counts against its memory, and
+  make it readable and writable in chunks as the heap reaches them.
+  `MAP_NORESERVE` would not do: Linux ignores it under strict overcommit, and
+  macOS always. Allocating is a pointer bump and a limit check, and nothing is
+  ever freed. Running out is the `out of memory` error.
 
 ### 64-bit words are built from pieces
 
@@ -689,22 +747,31 @@ constants, header words and ELF fields. For example, fixnum 2⁵⁹ tags to 2⁶
 which cannot be computed as `(* n 8)`. The assembler and ELF writer therefore
 never form a full 64-bit word as a fixnum. They build words from 16-bit chunks,
 which map directly onto `movz`/`movk`, or from bytes. For a tagged fixnum
-`n`, chunk 0 of the tagged word is `(n << 3) & 0xFFFF` (the low bits survive
-truncation), and chunk k ≥ 1 is `(n >> (16k − 3)) & 0xFFFF`, so the full
-`n << 3` is never formed. For example, chunk 3 is `(n >> 45) & 0xFFFF`.
+`n`, chunk 0 of the tagged word is `(n & 0x1FFF) << 3`, and chunk k ≥ 1 is
+`(n >> (16k − 3)) & 0xFFFF`, so the full `n << 3` is never formed. For
+example, chunk 3 is `(n >> 45) & 0xFFFF`. The same rule holds in the prelude's
+SHA-256: a 32-bit rotation masks before it shifts left, since
+`x << (32 − r)` leaves the fixnum range.
 
 ## Code generation notes
 
 - ARM64 instructions are uniform 4-byte bitfield encodings, so the assembler is
   an emitter over a bytevector plus a fixup list, with about 25 instruction
   encoders.
+- **Tagged pointers.** A field sits at an odd offset from a tagged pointer
+  (`first` of a pair at −1), which the scaled `ldr` and `str` cannot encode,
+  so field access uses `ldur` and `stur`. The address of a buffer is untagged
+  before a syscall gets it.
+- **Static data is reached PC-relatively** (`adrp` and `add`), on both
+  targets, so code runs wherever the system loads it.
 - **Branch range.** `b` and `bl` reach ±128 MB. `b.cond`, `cbz`, `cbnz` and
   `adr` reach only ±1 MB, and `tbz`/`tbnz` only ±32 KB. Conditional branches
   stay within a single function. A jump to a distant target (a shared error
   handler, the runtime) is an inverted conditional branch over an unconditional
   `b`.
 - **Lookup tables** (global slots, labels, constants) are open-addressing hash
-  tables built in Lisp-0 over bytevectors, keyed by the contents of names.
+  tables built in Lisp-0 over vectors and bytevectors, keyed by the contents of
+  names.
 - **The shape of generated code and the calling convention are decided at
   step 4**, once the assembler exists.
 
@@ -721,7 +788,8 @@ Nothing else matters until lc1 == lc2.
    hand-emitting a trivial print-and-exit program for each: the ELF runs under
    QEMU's `virt` machine on kernels with 4 KB and 64 KB pages, and the Mach-O
    natively on macOS, which settles the open points of [macOS](#macos).
-3. Front end: reader and closure conversion. A straight recursive walk.
+3. Front end: reader and closure conversion. A straight recursive walk. From
+   here on, the heap that stage 1 needs is measured against a budget.
 4. Code generator and runtime, with a layer per operating system. Produce lc1
    for each target.
 5. Grind until the invariant holds for each target. Then freeze Lisp-0.
@@ -729,8 +797,8 @@ Nothing else matters until lc1 == lc2.
 ### Generation one — the two languages
 
 1. **The middle language.** The bootstrap compiler learns macros (with a small
-   evaluator written in Lisp-0 and compiled in), local mutation, rest
-   parameters and vectors. It then stops growing.
+   evaluator written in Lisp-0 and compiled in), local mutation and rest
+   parameters. It then stops growing.
 2. **The second compiler**, written in the middle language. At first it
    accepts the middle language and optimizes nothing.
 3. **Garbage collection**, in the runtime that the second compiler emits:
@@ -749,7 +817,8 @@ All of it is subject to the frozen-semantics rule.
 All in the second compiler, in this order:
 
 1. **Conditions and restarts.** First, because the library's error behaviour
-   depends on them. In Lisp-0 an error still just exits, so this is additive.
+   depends on them. An error that no handler takes still writes its Lisp-0
+   message and exits with its status, so this is additive.
 2. **Gradual typing.** Before the optimizer, which uses the types.
 3. **Optimization.** Performance becomes an objective here.
 4. **True parallelism.** Last, because it forces the largest rework of the
@@ -806,6 +875,18 @@ pins whatever the stack might reference and moves the rest.
   on any host.
 - **A REPL and error recovery in the interpreter** — convenient, but the
   bootstrap only ever runs files.
+- **A Mach-O with no dyld and no libSystem** — release macOS kernels load an
+  arm64 executable only through dyld, and dyld stops any program that does
+  not link libSystem. Only development kernels make an exception.
+- **A single RWX segment in the ELF** — the simplest layout, but SELinux
+  without `execmem` and `PR_SET_MDWE` refuse a mapping that is both writable
+  and executable, and macOS needs separate segments anyway.
+- **Unspecified evaluation order** — it leaves open which error a form with
+  two faults reports, and lets the compiler source depend on an order that
+  nothing checks: both sides would likely evaluate left to right, and
+  lc1 == lc2 would hold regardless.
+- **A header on pairs** — one pointer tag and one layout rule, but a pair
+  would take 24 bytes instead of 16 in a heap that is never freed.
 - **A collector or pre-resolved variables in the interpreter** — they would
   let the bootstrap compiler grow further. Instead the bootstrap compiler
   stops at the middle language.
