@@ -55,6 +55,7 @@ test: interpreter $(lexer_checks) $(object_checks) $(reader_checks) $(eval_check
 		$$check; \
 	done
 	check/errors $(COMPILERS:%=build/%)
+	check/executables $(interpreters)
 
 clean:
 	rm -rf build/

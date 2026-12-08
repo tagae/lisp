@@ -1,8 +1,9 @@
 #!/bin/sh
 
 # Checks every build of the interpreter that it is given, one per C compiler, as a whole: the
-# programs in check/lisp0, and check/prelude.lisp with the prelude, each of which must write what
-# its .stdout file holds and exit with status 0, then the errors of Lisp-0 and the command line.
+# programs in check/lisp0, and those that check parts of the compiler, check/prelude.lisp and
+# check/assembler.lisp, each of which must write what its .stdout file holds and exit with status 0,
+# then the errors of Lisp-0 and the command line.
 #
 # The comparison of the lc1 that each build produces comes here once there is a compiler.
 #
@@ -74,6 +75,7 @@ check_programs() {
         expect_program "$source"
     done
     expect_program compiler/prelude.lisp check/prelude.lisp
+    expect_program compiler/prelude.lisp compiler/assembler.lisp check/assembler.lisp
 }
 
 check_errors() {

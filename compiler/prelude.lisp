@@ -110,6 +110,9 @@
           (vector-set! new 1 0)
           new))))
 (def buffer-length (fn (buffer) (vector-get buffer 1)))
+; The bytevector that holds the bytes, from its index 0 on, for reading without a copy. It changes
+; as the buffer grows.
+(def buffer-storage (fn (buffer) (vector-get buffer 0)))
 (def buffer-get (fn (buffer i) (bytes-get (vector-get buffer 0) i)))
 (def buffer-set! (fn (buffer i byte) (bytes-set! (vector-get buffer 0) i byte)))
 
@@ -240,3 +243,145 @@
 
 (def print (fn (string) (write 1 (string->bytes string))))
 (def print-error (fn (string) (write 2 (string->bytes string))))
+
+; Vectors.
+
+(def vector-fill-from!
+  (fn (vector list i)
+    (if list
+        (do (vector-set! vector i (first list))
+            (vector-fill-from! vector (rest list) (+ i 1)))
+        vector)))
+(def list->vector (fn (list) (vector-fill-from! (vector (length list)) list 0)))
+
+; SHA-256, on 32-bit words held in fixnums. It allocates a few small objects for each call, and
+; nothing for each block of 64 bytes.
+
+(def sha256-constants
+  (list->vector
+    '(0x428a2f98 0x71374491 0xb5c0fbcf 0xe9b5dba5 0x3956c25b 0x59f111f1 0x923f82a4 0xab1c5ed5
+      0xd807aa98 0x12835b01 0x243185be 0x550c7dc3 0x72be5d74 0x80deb1fe 0x9bdc06a7 0xc19bf174
+      0xe49b69c1 0xefbe4786 0x0fc19dc6 0x240ca1cc 0x2de92c6f 0x4a7484aa 0x5cb0a9dc 0x76f988da
+      0x983e5152 0xa831c66d 0xb00327c8 0xbf597fc7 0xc6e00bf3 0xd5a79147 0x06ca6351 0x14292967
+      0x27b70a85 0x2e1b2138 0x4d2c6dfc 0x53380d13 0x650a7354 0x766a0abb 0x81c2c92e 0x92722c85
+      0xa2bfe8a1 0xa81a664b 0xc24b8b70 0xc76c51a3 0xd192e819 0xd6990624 0xf40e3585 0x106aa070
+      0x19a4c116 0x1e376c08 0x2748774c 0x34b0bcb5 0x391c0cb3 0x4ed8aa4a 0x5b9cca4f 0x682e6ff3
+      0x748f82ee 0x78a5636f 0x84c87814 0x8cc70208 0x90befffa 0xa4506ceb 0xbef9a3f7 0xc67178f2)))
+
+(def xor (fn (a b) (- (bit-or a b) (bit-and a b))))
+(def xor3 (fn (a b c) (xor a (xor b c))))
+(def sum32 (fn (a b) (bit-and (+ a b) 0xFFFFFFFF)))
+
+; Rotates a 32-bit word to the right. It masks before it shifts left, to stay in the fixnum range.
+(def rotate32
+  (fn (word count)
+    (bit-or (shift-right word count)
+            (shift-left (bit-and word (- (shift-left 1 count) 1)) (- 32 count)))))
+
+; The 32-bit word at `at`, most significant byte first.
+(def big-endian-32
+  (fn (bytes at)
+    (bit-or (bit-or (shift-left (bytes-get bytes at) 24)
+                    (shift-left (bytes-get bytes (+ at 1)) 16))
+            (bit-or (shift-left (bytes-get bytes (+ at 2)) 8)
+                    (bytes-get bytes (+ at 3))))))
+(def set-big-endian-32!
+  (fn (bytes at word)
+    (do (bytes-set! bytes at (shift-right word 24))
+        (bytes-set! bytes (+ at 1) (bit-and (shift-right word 16) 255))
+        (bytes-set! bytes (+ at 2) (bit-and (shift-right word 8) 255))
+        (bytes-set! bytes (+ at 3) (bit-and word 255)))))
+
+; The schedule is a vector of 64 words: the 16 of the block, and 48 made from them.
+(def sha256-load!
+  (fn (schedule source at i)
+    (if (< i 16)
+        (do (vector-set! schedule i (big-endian-32 source (+ at (* i 4))))
+            (sha256-load! schedule source at (+ i 1))))))
+
+(def sha256-extend!
+  (fn (schedule i)
+    (if (< i 64)
+        (let ((early (vector-get schedule (- i 15)))
+              (late (vector-get schedule (- i 2))))
+          (do (vector-set!
+                schedule
+                i
+                (sum32 (sum32 (vector-get schedule (- i 16))
+                              (xor3 (rotate32 early 7) (rotate32 early 18) (shift-right early 3)))
+                       (sum32 (vector-get schedule (- i 7))
+                              (xor3 (rotate32 late 17) (rotate32 late 19) (shift-right late 10)))))
+              (sha256-extend! schedule (+ i 1)))))))
+
+(def sha256-add!
+  (fn (state i word) (vector-set! state i (sum32 (vector-get state i) word))))
+
+(def sha256-rounds!
+  (fn (state schedule i a b c d e f g h)
+    (if (< i 64)
+        (let ((one (sum32 (sum32 h (xor3 (rotate32 e 6) (rotate32 e 11) (rotate32 e 25)))
+                          (sum32 (xor (bit-and e f) (bit-and (- 0xFFFFFFFF e) g))
+                                 (sum32 (vector-get sha256-constants i) (vector-get schedule i)))))
+              (two (sum32 (xor3 (rotate32 a 2) (rotate32 a 13) (rotate32 a 22))
+                          (xor3 (bit-and a b) (bit-and a c) (bit-and b c)))))
+          (sha256-rounds! state schedule (+ i 1) (sum32 one two) a b c (sum32 d one) e f g))
+        (do (sha256-add! state 0 a)
+            (sha256-add! state 1 b)
+            (sha256-add! state 2 c)
+            (sha256-add! state 3 d)
+            (sha256-add! state 4 e)
+            (sha256-add! state 5 f)
+            (sha256-add! state 6 g)
+            (sha256-add! state 7 h)))))
+
+; Takes the 64 bytes at `at` into the state.
+(def sha256-block!
+  (fn (state schedule source at)
+    (do (sha256-load! schedule source at 0)
+        (sha256-extend! schedule 16)
+        (sha256-rounds! state schedule 0
+                        (vector-get state 0) (vector-get state 1) (vector-get state 2)
+                        (vector-get state 3) (vector-get state 4) (vector-get state 5)
+                        (vector-get state 6) (vector-get state 7)))))
+
+(def sha256-blocks!
+  (fn (state schedule source at count)
+    (if (< 0 count)
+        (do (sha256-block! state schedule source at)
+            (sha256-blocks! state schedule source (+ at 64) (- count 1))))))
+
+(def copy-range!
+  (fn (source from target count i)
+    (if (< i count)
+        (do (bytes-set! target i (bytes-get source (+ from i)))
+            (copy-range! source from target count (+ i 1))))))
+
+; The end of the message, padded to one block or two: what is left of it, the byte 0x80, zeros and
+; the length of the whole message in bits, in 8 bytes.
+(def sha256-finish!
+  (fn (state schedule source at left length)
+    (let ((end (bytes 128))
+          (blocks (if (< left 56) 1 2)))
+      (do (copy-range! source at end left 0)
+          (bytes-set! end left 0x80)
+          (set-big-endian-32! end (- (* blocks 64) 8) (shift-right length 29))
+          (set-big-endian-32! end (- (* blocks 64) 4) (bit-and (* length 8) 0xFFFFFFFF))
+          (sha256-blocks! state schedule end 0 blocks)))))
+
+(def sha256-digest-from!
+  (fn (state digest i)
+    (if (< i 8)
+        (do (set-big-endian-32! digest (* i 4) (vector-get state i))
+            (sha256-digest-from! state digest (+ i 1)))
+        digest)))
+
+; The digest, a bytevector of 32 bytes, of the `count` bytes of the bytevector from `start` on.
+(def sha256
+  (fn (source start count)
+    (let ((state (list->vector '(0x6a09e667 0xbb67ae85 0x3c6ef372 0xa54ff53a
+                                 0x510e527f 0x9b05688c 0x1f83d9ab 0x5be0cd19)))
+          (schedule (vector 64))
+          (blocks (quotient count 64)))
+      (do (sha256-blocks! state schedule source start blocks)
+          (sha256-finish! state schedule source (+ start (* blocks 64)) (remainder count 64) count)
+          (sha256-digest-from! state (bytes 32) 0)))))

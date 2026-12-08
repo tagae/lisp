@@ -3,7 +3,7 @@ executables directly. See [DESIGN.md](DESIGN.md) for the objectives and the desi
 [NAMING.md](NAMING.md) for the choice of a name.
 
 The interpreter runs Lisp-0 programs (`build/gcc/interpreter file... [-- argument...]`). Of the
-compiler, only the library that it is written with exists, `compiler/prelude.lisp`.
+compiler there are the library that it is written with, the assembler and the macOS file writer.
 
 
 Layout

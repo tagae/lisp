@@ -113,7 +113,7 @@ Linux, and only the writer, the runtime and the emitted `syscall` sequence see
 them:
 
 - **Loading.** A release macOS kernel loads an arm64 executable only through
-  dyld, and dyld stops any program that does not link libSystem. The file
+  dyld, and dyld stops a current program that does not link libSystem. The file
   therefore names dyld (`LC_LOAD_DYLINKER`) and `libSystem.B.dylib`
   (`LC_LOAD_DYLIB`), and dyld calls its entry point (`LC_MAIN`) like a C
   `main`. It imports nothing from libSystem: its initialisers run before the
@@ -143,13 +143,19 @@ promise to keep, but the few the runtime needs (`read`, `write`, `open`,
 are old BSD calls. Since libSystem is in the process anyway, moving the duals
 onto its functions would only add imports to the writer.
 
-**Open until step 2 of [Milestones](#milestones).** Hand-emit a print-and-exit
-Mach-O and run it on the Mac, to settle the minimal set of load commands, and
-whether the image must be position-independent (`MH_PIE`). If it must, dyld
-slides it, and the pointers in its static data (quoted constants, the symbols
-that seed the symbol table) are rebased at start-up. Code is not affected,
-since it reaches static data PC-relatively (see
-[Code generation notes](#code-generation-notes)).
+**Settled by hand-emitting a program**, on macOS 26:
+
+- The image must be position-independent (`MH_PIE`), or the kernel kills it.
+  dyld therefore slides it, and the pointers in its static data (quoted
+  constants, the symbols that seed the symbol table) are rebased at start-up.
+  Code is not affected, since it reaches static data PC-relatively (see
+  [Code generation notes](#code-generation-notes)).
+- The writer emits the segments, `LC_LOAD_DYLINKER`, `LC_LOAD_DYLIB` of
+  libSystem, `LC_UUID`, `LC_BUILD_VERSION`, `LC_MAIN`, `LC_CODE_SIGNATURE` and
+  empty symbol tables. The symbol tables are not needed there, but older systems
+  were not tried.
+- dyld demands libSystem and `LC_UUID` of a program that declares a recent SDK.
+  The writer declares SDK 11, which is let off, and includes both all the same.
 
 ### Page size
 
@@ -880,8 +886,9 @@ pins whatever the stack might reference and moves the rest.
 - **A REPL and error recovery in the interpreter** — convenient, but the
   bootstrap only ever runs files.
 - **A Mach-O with no dyld and no libSystem** — release macOS kernels load an
-  arm64 executable only through dyld, and dyld stops any program that does
-  not link libSystem. Only development kernels make an exception.
+  arm64 executable only through dyld, and dyld stops a current program that
+  does not link libSystem. Only development kernels make an exception to the
+  first.
 - **A single RWX segment in the ELF** — the simplest layout, but SELinux
   without `execmem` and `PR_SET_MDWE` refuse a mapping that is both writable
   and executable, and macOS needs separate segments anyway.

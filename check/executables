@@ -1,0 +1,52 @@
+#!/bin/sh
+
+# Checks the executables that the compiler's writers make, with every build of the interpreter that
+# it is given. All the builds must make the same bytes. On arm64 macOS the Mach-O is run, and its
+# signature checked with Apple's own tool.
+#
+# Usage, from the repository root: check/executables build/<compiler>/interpreter... (`make test`)
+
+set -o errexit -o nounset
+
+[ $# -gt 0 ] || {
+    echo "Usage: $0 build/<compiler>/interpreter..." >&2
+    exit 2
+}
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+failed=
+first=
+count=0
+
+for interpreter; do
+    count=$((count + 1))
+    hello=$work/hello-$count
+    "$interpreter" compiler/prelude.lisp compiler/assembler.lisp compiler/macho.lisp \
+        check/hello-macho.lisp -- "$hello"
+    if [ -z "$first" ]; then
+        first=$hello
+    elif ! cmp -s "$first" "$hello"; then
+        echo "$interpreter: its Mach-O differs from that of $1"
+        failed=yes
+    fi
+done
+
+if [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ]; then
+    chmod +x "$first"
+    status=0
+    output=$("$first" 2>&1) || status=$?
+    if [ $status -ne 7 ] || [ "$output" != 'Hello
+Hello
+Hello' ]; then
+        echo "the Mach-O: exit status $status: $output"
+        failed=yes
+    fi
+    if ! output=$(codesign --verify --strict "$first" 2>&1); then
+        echo "the signature of the Mach-O: $output"
+        failed=yes
+    fi
+fi
+
+[ -z "$failed" ]

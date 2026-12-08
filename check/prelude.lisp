@@ -139,6 +139,58 @@
 (fill-table big 0 5000)
 (is "table-count" (vector-get big 0) 5000)
 
+; Vectors.
+(def three (list->vector '(a b c)))
+(expect "list->vector"
+        (and (identical? (vector-length three) 3) (identical? (vector-get three 2) 'c)))
+(is "list->vector-empty" (vector-length (list->vector nil)) 0)
+
+; SHA-256, against digests made by another implementation.
+(def hex-digit (fn (n) (string-byte "0123456789abcdef" n)))
+(def hex-from
+  (fn (bytes text i)
+    (if (< i (bytes-length bytes))
+        (do (buffer-push! text (hex-digit (shift-right (bytes-get bytes i) 4)))
+            (buffer-push! text (hex-digit (bit-and (bytes-get bytes i) 15)))
+            (hex-from bytes text (+ i 1)))
+        (buffer->string text))))
+(def digest (fn (bytes start count) (hex-from (sha256 bytes start count) (buffer) 0)))
+(def digest-of (fn (string) (digest (string->bytes string) 0 (string-length string))))
+
+(is-string "sha256-empty"
+           (digest-of "")
+           "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+(is-string "sha256-abc"
+           (digest-of "abc")
+           "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+(is-string "sha256-two-blocks"
+           (digest-of "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")
+           "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")
+
+; The byte i is the remainder of i by 251: lengths about the ends of the padding, and a range that
+; does not start at 0.
+(def counting (bytes 10000))
+(def count-into
+  (fn (bytes i)
+    (if (< i (bytes-length bytes))
+        (do (bytes-set! bytes i (remainder i 251))
+            (count-into bytes (+ i 1))))))
+(count-into counting 0)
+(def is-digest
+  (fn (start count expected)
+    (expect (string-append "sha256-of-" (integer->string count))
+            (string=? (digest counting start count) expected))))
+(is-digest 0 1 "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d")
+(is-digest 0 55 "463eb28e72f82e0a96c0a4cc53690c571281131f672aa229e0d45ae59b598b59")
+(is-digest 0 56 "da2ae4d6b36748f2a318f23e7ab1dfdf45acdc9d049bd80e59de82a60895f562")
+(is-digest 0 63 "29af2686fd53374a36b0846694cc342177e428d1647515f078784d69cdb9e488")
+(is-digest 0 64 "fdeab9acf3710362bd2658cdc9a29e8f9c757fcf9811603a8c447cd1d9151108")
+(is-digest 0 65 "4bfd2c8b6f1eec7a2afeb48b934ee4b2694182027e6d0fc075074f2fabb31781")
+(is-digest 0 119 "da18797ed7c3a777f0847f429724a2d8cd5138e6ed2895c3fa1a6d39d18f7ec6")
+(is-digest 0 120 "f52b23db1fbb6ded89ef42a23ce0c8922c45f25c50b568a93bf1c075420bbb7c")
+(is-digest 7 4096 "d8bcdf0ad07a52a3d4c8796c80c2598709b07f9d3cd85e0d360889188246bbce")
+(is-digest 0 10000 "0cd0bf930677960951dda8588edcb6b293c0c3b26ef3ba72cddff4ddfc6822c7")
+
 ; Output.
 (print "")
 (print-error "")
