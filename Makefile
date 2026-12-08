@@ -4,7 +4,7 @@
 	clean \
 	docker-interpreter \
 	docker-test \
-	docker-shell \
+	docker-dev \
 	docker-clean
 
 .DEFAULT_GOAL := test
@@ -47,6 +47,9 @@ clean:
 .env:
 	@echo HOST_UID=$$(id -u) >> $@
 	@echo HOST_GID=$$(id -g) >> $@
+
+docker-interpreter docker-test: docker-%: .env
+	docker compose run --build --rm dev make $*
 
 docker-dev: .env
 	docker compose run --build --rm dev bash

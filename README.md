@@ -35,6 +35,6 @@ On any other host, the same runs in the dev container, through Docker Compose:
 make docker-test
 ```
 
-`make docker-shell` opens a shell in that container, with the checkout mounted at `/mnt/lisp`. The
+`make docker-dev` opens a shell in that container, with the checkout mounted at `/mnt/lisp`. The
 container also has QEMU: `qemu-system-aarch64`, the reference platform, and `qemu-aarch64`, to run
 arm64 binaries on a host of another architecture.
