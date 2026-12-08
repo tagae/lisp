@@ -214,7 +214,9 @@ the code generator.
 
 **Special forms**, all hardcoded: `quote`, `if`, `fn`, `def`, `set!`, `do`,
 `let`, `cond`, `and`, `or`. The bodies of `fn` and `let` and the clauses of
-`cond` are implicit `do`s.
+`cond` are implicit `do`s. `if` may leave out its else branch, which is then
+`nil`. `(and)` is `t`. `(do)`, `(or)`, `(cond)` and a `cond` of which no clause
+matches are `nil`.
 
 **Data**: pairs, interned symbols, fixnums, strings, bytevectors, functions
 and `nil`.
@@ -298,6 +300,10 @@ fixnum is an error. In a string, `\n`, `\\` and `\"` are the only escapes.
 - `def` appears only at top level. There is no internal `def`.
 - Evaluating a reference to a global variable that has no definition yet is an
   error. A function can therefore refer to one that is defined later.
+- `def` of a name that is already defined, a primitive's included, is an
+  error, and so is `set!` of a name that is not defined. The runtime's
+  definitions of the [duals](#source-files-and-who-runs-them) are not
+  redefinitions: in compiled code a dual has no other definition.
 - `set!` applies only to global variables. Local variables (`fn` parameters
   and `let` bindings) are immutable.
 - The bindings of a `let` do not see each other.
