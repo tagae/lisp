@@ -296,11 +296,11 @@ fixnum is an error. In a string, `\n`, `\\` and `\"` are the only escapes.
 **Definitions and assignment.**
 
 - `def` appears only at top level. There is no internal `def`.
+- Evaluating a reference to a global variable that has no definition yet is an
+  error. A function can therefore refer to one that is defined later.
 - `set!` applies only to global variables. Local variables (`fn` parameters
   and `let` bindings) are immutable.
 - The bindings of a `let` do not see each other.
-- Evaluating a reference to a global variable that has no definition yet is an
-  error. A function can therefore refer to one that is defined later.
 
 This keeps closure conversion a flat copy of captured values, with no
 assignment conversion and no letrec. Local recursive helpers are written as
@@ -313,8 +313,9 @@ with another number is an error. This also holds for primitives: `+` takes
 two operands.
 
 **Evaluation order.** The order in which the operator and the operands of a
-call are evaluated is unspecified. The compiler source never depends on it:
-where order matters, it is written with `do` or nested `let`s.
+call are evaluated is unspecified, and so is the order of the bindings of a
+`let`. The compiler source never depends on either: where order matters, it is
+written with `do` or nested `let`s.
 
 **Proper tail calls.** Lisp-0 has no loop construct, so every loop is
 recursion, and proper tail calls are part of the language.
@@ -364,6 +365,19 @@ write exactly that message to stderr and exit with that status: no values, no
 locations. A failing program therefore behaves identically on both sides, and
 the differential corpus compares failures as well as successes. Errors with
 more detail belong to the later languages.
+
+**Stack overflow** is one of these errors, but also a resource limit: the depth
+at which it happens is not defined and differs between the two sides. The
+differential corpus checks that unbounded recursion fails, never where. Each
+side detects it in its cheapest way:
+
+- Compiled code has no check on calls. An inaccessible guard region below the
+  stack makes the overflow fault, and a signal handler on an alternate stack
+  reports the error. The kernel does not call a handler as Lisp functions are
+  called, so its entry is settled before the freeze. Installing it with raw
+  syscalls on macOS is untested.
+- The interpreter counts its recursion depth, since portable C99 offers neither
+  guard regions nor an alternate stack.
 
 ### Primitives
 
@@ -483,9 +497,10 @@ against.
 - The symbol table hashes symbol names by their contents, never by address.
 
 **Stack.** The interpreter runs on the default C stack, typically 8 MB, the
-same limit as compiled code. Deep non-tail recursion in the compiler source
-therefore fails under the interpreter at least as early as under lc1, which is
-the useful direction.
+same size as compiled code's. Its depth limit is low enough to be reached
+before the C stack ends, whichever compiler built it. Deep non-tail recursion
+in the compiler source also fails under the interpreter at least as early as
+under lc1, which is the useful direction.
 
 ## Bootstrap chain and verification
 
