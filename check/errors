@@ -1,9 +1,9 @@
 #!/bin/sh
 
 # Checks that every error has its message and its exit status, that asking for more memory than the
-# heap can hold is one of them, and which error the reader reports for a source. An error ends the
-# process, so each case takes a run of check-object or check-reader (see object.c and reader.c), for
-# every build that is given.
+# heap can hold is one of them, and which error the reader and the evaluator report for a source. An
+# error ends the process, so each case takes a run of check-object, check-reader or check-eval (see
+# object.c, reader.c and eval.c), for every build that is given.
 #
 # Usage, from the repository root: check/errors build/<compiler>... (`make test`)
 
@@ -16,10 +16,13 @@ set -o errexit -o nounset
 
 failed=
 
-# expect STATUS MESSAGE ARGUMENT...
+# expect STATUS MESSAGE ARGUMENT...: a MESSAGE that holds `error:` is the whole output instead.
 expect() {
     expected_status=$1
-    expected="error: $2"
+    case $2 in
+    *error:*) expected=$2 ;;
+    *) expected="error: $2" ;;
+    esac
     shift 2
     status=0
     output=$("$program" "$@" 2>&1) || status=$?
@@ -76,6 +79,43 @@ END
     # One level more than the reader allows.
     expect 38 'stack overflow' nest-lists 10001
     expect 38 'stack overflow' nest-quotes 10001
+
+    program=$build/check-eval
+    for source in 'x' '(f)' '(set! x 1)' '(def f (fn () x)) (f)'; do
+        expect 30 'unbound variable' run "$source"
+    done
+    for source in '(1)' '("f")' "('pair 1 2)" '(nil)'; do
+        expect 31 'not a function' run "$source"
+    done
+    for source in '(pair 1)' '(pair 1 2 3)' '((fn () 1) 2)' '((fn (a) a))' '((fn (a b) a) 1)'; do
+        expect 32 'wrong number of arguments' run "$source"
+    done
+    for source in '(quote)' '(quote a b)' '(if)' '(if t)' '(if t 1 2 3)' '(fn)' '(fn a a)' \
+        '(fn (1) 1)' '(def)' '(def x)' '(def x 1 2)' '(def 1 2)' '(set! x)' '(set! 1 2)' '(let)' \
+        '(let a 1)' '(let (a) 1)' '(let ((a)) 1)' '(let ((a 1 2)) 1)' '(let ((1 2)) 1)' \
+        '(cond a)' '(cond ())'; do
+        expect 17 'malformed special form' run "$source"
+    done
+
+    # What is evaluated before the error: the operator and the operands of a call before the checks
+    # on it, and the value of a `set!` before the check on its name.
+    expect 31 "1
+2
+error: not a function" run "((emit 1) (emit 2))"
+    expect 32 "1
+error: wrong number of arguments" run "(pair (emit 1))"
+    expect 30 "1
+error: unbound variable" run "(set! x (emit 1))"
+    expect 30 "error: unbound variable" run "(x (emit 1))"
+
+    # Recursion without end, through each place that recurses.
+    for body in '(do (f) 1)' '(pair 1 (f))' '((f))' '(if (f) 1)' '(cond ((f) 1))' '(and (f) 1)' \
+        '(or (f) 1)' '(let ((a (f))) a)' '(def x (f))' '(set! f (f))' \
+        '(let ((a 1) (b 2)) (cond (t (and t (or nil (do (pair a (f))))) b)))'; do
+        expect 38 'stack overflow' run "(def f (fn () $body)) (f)"
+    done
+    # The same, from a function that can capture its bindings.
+    expect 38 'stack overflow' run '(def f (fn () (fn () 1) (pair 1 (f)))) (f)'
 done
 
 [ -z "$failed" ]

@@ -370,9 +370,10 @@ two operands.
 
 **Evaluation order is left to right.** A call evaluates its operator, then
 its operands, then checks that the operator is a function and the number of
-arguments. A `let` evaluates its bindings in order, then its body. A primitive
-checks its operands from left to right, the type of each before its range. A
-form that could fail in two ways therefore fails the same way on both sides.
+arguments. A `let` evaluates its bindings in order, then its body. A `set!`
+evaluates its value, then checks that the global is defined. A primitive checks
+its operands from left to right, the type of each before its range. A form that
+could fail in two ways therefore fails the same way on both sides.
 
 **Proper tail calls.** Lisp-0 has no loop construct, so every loop is
 recursion, and proper tail calls are part of the language.
@@ -452,12 +453,12 @@ wrong in the source itself:
 
 The compiler rejects all of them before anything runs. **The interpreter
 checks only what reading and taking a form apart reveal**: errors 10 to 16,
-and a special form with a part missing or one too many. The rest of 17, and
-18 to 20, need code of their own, and the interpreter leaves them out: under
-the interpreter a program that makes one of them is undefined. The bootstrap
-never runs one, because stage 1 compiles everything that the interpreter runs,
-and the compiler rejects it there. The differential corpus therefore tests
-these errors against lc1 alone.
+and a special form with a part missing, one too many, or something else where a
+name or a list belongs. The rest of 17, and 18 to 20, need code of their own,
+and the interpreter leaves them out: under the interpreter a program that makes
+one of them is undefined. The bootstrap never runs one, because stage 1
+compiles everything that the interpreter runs, and the compiler rejects it
+there. The differential corpus therefore tests these errors against lc1 alone.
 
 **Run-time errors:**
 

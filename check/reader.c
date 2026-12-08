@@ -1,8 +1,6 @@
 /*
  * Checks the reader (interpreter/reader.c). Each case reads a source and writes its forms back as
- * text, which it compares with the expected text. In that text, a list is written in parentheses,
- * `nil` as `()`, a quoted datum as the list that it is, and a string between double quotes with the
- * escapes `\"`, `\\` and `\n`.
+ * text (see print.h), which it compares with the expected text.
  *
  * Usage: check-reader, built and run by `make test` with every C compiler in COMPILERS.
  *
@@ -18,6 +16,7 @@
 #include "../interpreter/object.h"
 #include "../interpreter/reader.h"
 #include "../interpreter/symbol.h"
+#include "print.h"
 
 static int failures;
 
@@ -32,79 +31,6 @@ static void check(int line, const char *condition, int holds)
     }
 }
 
-struct text {
-    char data[1024];
-    size_t length;
-};
-
-static void put(struct text *text, char c)
-{
-    if (text->length + 1 >= sizeof text->data) {
-        fprintf(stderr, "check-reader: the text of a case is too long\n");
-        exit(2);
-    }
-    text->data[text->length++] = c;
-    text->data[text->length] = '\0';
-}
-
-static void put_bytes(struct text *text, value string, int escape)
-{
-    uint64_t i;
-
-    for (i = 0; i < object_length(string); i++) {
-        char c = (char)object_bytes(string)[i];
-
-        if (escape && (c == '"' || c == '\\' || c == '\n')) {
-            put(text, '\\');
-            c = c == '\n' ? 'n' : c;
-        }
-        put(text, c);
-    }
-}
-
-static void put_fixnum(struct text *text, value x)
-{
-    int negative = (x >> 63) != 0;
-    uint64_t magnitude = (negative ? 0 - x : x) / 8;
-    char digits[32];
-    char *digit;
-
-    snprintf(digits, sizeof digits, "%s%lu", negative ? "-" : "", (unsigned long)magnitude);
-    for (digit = digits; *digit != '\0'; digit++) {
-        put(text, *digit);
-    }
-}
-
-static void put_value(struct text *text, value x)
-{
-    if (x == NIL) {
-        put(text, '(');
-        put(text, ')');
-    } else if (is_fixnum(x)) {
-        put_fixnum(text, x);
-    } else if (is_pair(x)) {
-        put(text, '(');
-        for (; is_pair(x); x = pair_rest(x)) {
-            put_value(text, pair_first(x));
-            if (pair_rest(x) != NIL) {
-                put(text, ' ');
-            }
-        }
-        if (x != NIL) {
-            put(text, '?'); /* The reader makes no list that ends otherwise. */
-        }
-        put(text, ')');
-    } else if (has_type(x, TYPE_SYMBOL)) {
-        put_bytes(text, symbol_name(x), 0);
-    } else if (has_type(x, TYPE_STRING)) {
-        put(text, '"');
-        put_bytes(text, x, 1);
-        put(text, '"');
-    } else {
-        put(text, '?');
-    }
-}
-
 static value read_text(const char *source)
 {
     return read_source((const unsigned char *)source, strlen(source));
@@ -115,9 +41,7 @@ static void check_read(int line, const char *source, const char *expected)
 {
     struct text text;
 
-    text.length = 0;
-    text.data[0] = '\0';
-    put_value(&text, read_text(source));
+    print_value(&text, read_text(source));
     if (strcmp(text.data, expected) != 0) {
         fprintf(stderr, "check/reader.c:%d: read %s, expected %s\n", line, text.data, expected);
         failures++;

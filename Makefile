@@ -22,6 +22,7 @@ library_sources := $(filter-out interpreter/main.c,$(interpreter_sources))
 lexer_checks := $(COMPILERS:%=build/%/check-lexer)
 object_checks := $(COMPILERS:%=build/%/check-object)
 reader_checks := $(COMPILERS:%=build/%/check-reader)
+eval_checks := $(COMPILERS:%=build/%/check-eval)
 
 interpreter: $(interpreters)
 
@@ -38,13 +39,21 @@ build/%/check-object: check/object.c $(library_sources) $(interpreter_headers)
 	mkdir -p $(dir $@)
 	$* $(CFLAGS) -o $@ check/object.c $(library_sources)
 
-build/%/check-reader: check/reader.c $(library_sources) $(interpreter_headers)
+build/%/check-reader: check/reader.c check/print.c check/print.h $(library_sources) \
+		$(interpreter_headers)
 	mkdir -p $(dir $@)
-	$* $(CFLAGS) -o $@ check/reader.c $(library_sources)
+	$* $(CFLAGS) -o $@ check/reader.c check/print.c $(library_sources)
 
-test: interpreter $(lexer_checks) $(object_checks) $(reader_checks)
+build/%/check-eval: check/eval.c check/print.c check/print.h $(library_sources) \
+		$(interpreter_headers)
+	mkdir -p $(dir $@)
+	$* $(CFLAGS) -o $@ check/eval.c check/print.c $(library_sources)
+
+test: interpreter $(lexer_checks) $(object_checks) $(reader_checks) $(eval_checks)
 	check/interpreter $(interpreters)
-	set -e; for check in $(lexer_checks) $(object_checks) $(reader_checks); do $$check; done
+	set -e; for check in $(lexer_checks) $(object_checks) $(reader_checks) $(eval_checks); do \
+		$$check; \
+	done
 	check/errors $(COMPILERS:%=build/%)
 
 clean:
