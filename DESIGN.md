@@ -202,6 +202,19 @@ conditions, typing, optimization and parallelism. It reaches its own fixed
 point in the ordinary way (it compiles itself twice and the two outputs are
 identical).
 
+**Only the second compiler collects garbage.** Neither the interpreter nor the
+code that the bootstrap compiler emits ever frees memory: lc1, lc2 and lc3
+each run in one heap that is never collected, like the interpreter. The
+collector is part of the runtime that the second compiler emits. Call sc1 the
+second compiler as the bootstrap compiler builds it, and sc2 the build that
+sc1 makes of the second compiler's source. sc1 does not collect, so it must
+compile the second compiler within one heap; sc2 is the first build that
+collects. If sc1 does not fit, that first build is trimmed (its optimizer
+left off, for instance). A collector in the bootstrap runtime is the last
+resort, and it would bring back what this rule removes: a set of compile-only
+primitives that is enough to write one, constructs guaranteed not to allocate,
+an allocation slow path and a root region.
+
 ## Lisp-0
 
 Lisp-0 is a subset of the functional language, not a Scheme that the language
@@ -410,11 +423,14 @@ wrong in the source itself:
 | 19     | `already defined`        | `def` of a defined name                           |
 | 20     | `cannot set a primitive` | `set!` of a primitive                             |
 
-The compiler rejects them before anything runs, while the interpreter meets
-most of them only when it evaluates the faulty code. The two sides are
-therefore only bound to agree when that code would run, before the program has
-produced any output, which is what the differential corpus tests. This spares
-the interpreter a checking pass.
+The compiler rejects all of them before anything runs. **The interpreter
+checks only what reading and taking a form apart reveal**: errors 10 to 16,
+and a special form with a part missing or one too many. The rest of 17, and
+18 to 20, need code of their own, and the interpreter leaves them out: under
+the interpreter a program that makes one of them is undefined. The bootstrap
+never runs one, because stage 1 compiles everything that the interpreter runs,
+and the compiler rejects it there. The differential corpus therefore tests
+these errors against lc1 alone.
 
 **Run-time errors:**
 
@@ -493,8 +509,7 @@ access (read and write a word or a byte at an address, the address of an
 object, the stack pointer). The compiler emits them inline. They have no
 meaning under the interpreter, which does not know them: only the runtime uses
 them, and the interpreter never loads the runtime. Their set is frozen with
-the rest of Lisp-0, so it must be shown to be enough for a collector before
-the freeze (see [Milestones](#milestones)).
+the rest of Lisp-0, and only has to be enough for the duals and start-up.
 
 ## Source files and who runs them
 
@@ -512,8 +527,7 @@ The compiler's source is in three parts.
     system and symbol primitive of the table above. The interpreter implements
     the same primitives in C, with the standard library;
   - *runtime-internal functions*, which no Lisp-0 program calls by name and
-    which have no counterpart in C: start-up, heap setup, the allocation slow
-    path, the error exits, and later the collector.
+    which have no counterpart in C: start-up, heap setup and the error exits.
 
 **The duals are the one place where two implementations of the same function
 are written by hand**, so there are as few as possible and their contracts are
@@ -548,6 +562,8 @@ compiler builds it on any host. It is needed for every build, forever.
   top-level forms of each file in order and exits. There is no REPL.
 - **Errors exit.** An error writes its message from the table and exits with
   its status. There is no recovery, so no `setjmp`.
+- **The compiler checks the source.** The interpreter leaves out the program
+  errors that need code of their own (see [Errors](#semantic-rules)).
 - **No collector.** The heap is one block obtained from `malloc` and
   bump-allocated, and nothing is freed. Running out is an error from the
   table. If the self-compile does not fit, the compiler's source changes, not
@@ -568,7 +584,7 @@ the bootstrap within reach of a compiler far smaller than gcc.
 It is a **semantic specification**, not a throwaway: any divergence from the
 compiled runtime becomes a compiler that works under the interpreter and
 miscompiles itself. Every rule in [Semantic rules](#semantic-rules) applies to
-it.
+it, except the checks that it leaves to the compiler.
 
 **Same object model as the runtime.** Values are `uint64_t` tagged words with
 the runtime's tags, header words and object layouts (see
@@ -655,8 +671,7 @@ Committed before any code generation:
   which is the word 2. A single pointer tag leaves the type to the header.
 - **A header word on every heap object**: the type code in the low 8 bits and
   the length in the 56 above. The length counts the fields of a pair, and the
-  bytes of a string or a bytevector. The collector will need it to walk the
-  heap, so it is there from the start.
+  bytes of a string or a bytevector.
 - **Layouts.** A pair is its header, `first` and `rest`. A string or a
   bytevector is its header and its bytes, padded with zeros to 8 bytes. The
   type codes are 1 for a pair, 2 for a symbol, 3 for a string, 4 for a
@@ -665,6 +680,7 @@ Committed before any code generation:
   lazy commit (`mmap` with `MAP_NORESERVE`, since a reservation larger than RAM
   plus swap is otherwise refused under the default overcommit mode).
   Allocating is a pointer bump and a limit check, and nothing is ever freed.
+  Running out is the `out of memory` error.
 
 ### 64-bit words are built from pieces
 
@@ -676,54 +692,6 @@ which map directly onto `movz`/`movk`, or from bytes. For a tagged fixnum
 `n`, chunk 0 of the tagged word is `(n << 3) & 0xFFFF` (the low bits survive
 truncation), and chunk k ≥ 1 is `(n >> (16k − 3)) & 0xFFFF`, so the full
 `n << 3` is never formed. For example, chunk 3 is `(n >> 45) & 0xFFFF`.
-
-### What makes the first GC a runtime-only change
-
-With these in place, the first GC requires zero changes to the compiler:
-
-1. **Allocation slow path.** The emitted fast path is "bump within the current
-   chunk". When the limit check fails it calls into the runtime, it does not
-   exit. The limit is a variable, not an immediate. Bump allocation from free
-   chunks then still works once sweeping produces them.
-2. **Root region.** Global variable cells and quoted constants sit in one
-   contiguous, writable region whose bounds the runtime can find from the
-   image. `set!` on a global can store a heap pointer there, so this region is
-   scanned as a root.
-3. **Fully initialized objects.** Every object is fully initialized (fields set
-   to a non-pointer such as fixnum 0, or to real values) before the next
-   allocation point. The stack is scanned conservatively, but heap objects are
-   marked precisely, and memory reused after a sweep holds stale pointers.
-
-The runtime also records the stack base at `_start`, and the collector spills
-callee-saved registers before scanning. Both are runtime-only.
-
-The collector is a runtime-internal function, written in Lisp-0 with the
-compile-only primitives. It must not allocate while it runs, so the definition
-of Lisp-0 states which constructs are guaranteed not to allocate.
-In compiled code these never do:
-
-- the special forms, except a `fn` that captures variables, and calls;
-- arithmetic, comparison and bit operations, predicates and `identical?`;
-- `first`, `rest`, indexing, lengths, `bytes-set!` and `symbol-name`;
-- the compile-only primitives.
-
-Everything else may allocate.
-
-### Room reserved for later generations
-
-Parallelism, conditions and typing are objectives that generation zero does
-not implement. It reserves only what is nearly free now and expensive to
-change later:
-
-- **The allocation pointer and limit live in registers reserved for the
-  current thread**, not in global variables. Emitted code never assumes that
-  there is one allocator state for the whole process.
-- **Nothing assumes a single stack.** The stack base is a field of per-thread
-  runtime state reached through a reserved register, not a global.
-- **Syntax is reserved in the reader** (see
-  [Symbol alphabet](#semantic-rules)).
-
-Nothing else about those features is designed until their generation.
 
 ## Code generation notes
 
@@ -746,9 +714,8 @@ Nothing else about those features is designed until their generation.
 
 Nothing else matters until lc1 == lc2.
 
-0. Finish the definition of Lisp-0: confirm each name, write the error table,
-   and state which constructs do not allocate. The interpreter cannot start
-   before this.
+0. Finish the definition of Lisp-0: confirm each name and write the error
+   table. The interpreter cannot start before this.
 1. C interpreter running Lisp-0 files. Builds with tcc.
 2. Prelude, assembler, and ELF and Mach-O writers in Lisp-0. Validated by
    hand-emitting a trivial print-and-exit program for each: the ELF runs under
@@ -757,32 +724,27 @@ Nothing else matters until lc1 == lc2.
 3. Front end: reader and closure conversion. A straight recursive walk.
 4. Code generator and runtime, with a layer per operating system. Produce lc1
    for each target.
-5. Grind until the invariant holds for each target.
-6. Write a throwaway mark-sweep collector in the runtime, to show that the
-   compile-only primitives are enough for one. Then freeze Lisp-0.
+5. Grind until the invariant holds for each target. Then freeze Lisp-0.
 
-### Generation one — memory
-
-Mark-sweep GC with conservative scanning of the machine stack. A runtime-only
-change, given the prerequisites in the
-[object model](#what-makes-the-first-gc-a-runtime-only-change).
-
-### Generation two — the two languages
+### Generation one — the two languages
 
 1. **The middle language.** The bootstrap compiler learns macros (with a small
    evaluator written in Lisp-0 and compiled in), local mutation, rest
    parameters and vectors. It then stops growing.
 2. **The second compiler**, written in the middle language. At first it
    accepts the middle language and optimizes nothing.
-3. **The full language**, in the second compiler: `eval`, a REPL over it,
+3. **Garbage collection**, in the runtime that the second compiler emits:
+   mark-sweep, with conservative scanning of the machine stack. sc2 is the
+   first build that collects (see [Two compilers](#two-compilers)).
+4. **The full language**, in the second compiler: `eval`, a REPL over it,
    richer numerics, and the richer syntax: brackets, braces and other sugar,
    in the manner of Clojure.
-4. **The standard library** with persistent collections, written in the full
+5. **The standard library** with persistent collections, written in the full
    language, and the language reference.
 
 All of it is subject to the frozen-semantics rule.
 
-### Generation three — the larger features
+### Generation two — the larger features
 
 All in the second compiler, in this order:
 
@@ -795,7 +757,7 @@ All in the second compiler, in this order:
    stop-the-world collector is the expected starting point, and the riskiest
    part of the plan.
 
-### Generation four — reach
+### Generation three — reach
 
 - A second backend (RISC-V under user-mode emulation), as the best available
   correctness audit, since it forces the front end and the machine model apart.
@@ -806,7 +768,7 @@ All in the second compiler, in this order:
   interpreted expander as the cross-compilation path.
 - Possibly precise GC with compiler-emitted stack maps.
 
-## FFI strategy (generation four)
+## FFI strategy (generation three)
 
 Syscalls are not FFI and need no machinery. Do those first and see how far they
 get.
