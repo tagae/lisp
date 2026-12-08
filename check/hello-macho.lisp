@@ -25,7 +25,7 @@
 (movz! program 2 6 0)
 (movz! program 16 4 0)           ; write
 (supervisor-call! program 0x80)
-(subtract-immediate! program 19 19 1)
+(subtract-immediate-flags! program 19 19 1)
 (branch-if! program condition-not-equal again)
 
 (movz! program 0 7 0)

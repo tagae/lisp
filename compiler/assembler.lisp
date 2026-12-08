@@ -81,7 +81,9 @@
 (def place-data!
   (fn (assembly label) (place-in! label 'data (buffer-length (assembly-data assembly)))))
 
-; Instructions. A register is its number, from 0 to 31.
+; Instructions. A register is its number, from 0 to 31. Number 31 is the zero register in the
+; operations between registers, and the stack pointer as the base of a load or a store and in an
+; addition or a subtraction of an immediate.
 
 (def instruction!
   (fn (assembly word) (emit-32! (assembly-code assembly) word)))
@@ -103,7 +105,15 @@
         n
         (panic "an operand does not fit its instruction"))))
 
-; `halfword` says which 16 bits of the register, from 0 to 3.
+; The signed number in a field of so many bits, which it must fit.
+(def signed-field
+  (fn (n bits)
+    (let ((half (shift-left 1 (- bits 1))))
+      (if (and (>= n (- 0 half)) (< n half))
+          (bit-and n (- (shift-left 1 bits) 1))
+          (panic "an operand is out of reach")))))
+
+; Constants. `halfword` says which 16 bits of the register, from 0 to 3.
 (def move-wide!
   (fn (assembly opcode register immediate halfword)
     (instruction! assembly
@@ -118,6 +128,54 @@
   (fn (assembly register immediate halfword)
     (move-wide! assembly 0xF2800000 register immediate halfword)))
 
+; Between registers: target = left op right.
+(def registers!
+  (fn (assembly opcode target left right)
+    (instruction! assembly
+                  (+ (+ opcode (shift-left right 16)) (+ (shift-left left 5) target)))))
+(def add! (fn (assembly target left right) (registers! assembly 0x8B000000 target left right)))
+(def subtract! (fn (assembly target left right) (registers! assembly 0xCB000000 target left right)))
+; Sets the flags from left - right, and keeps no result.
+(def compare! (fn (assembly left right) (registers! assembly 0xEB000000 31 left right)))
+(def and! (fn (assembly target left right) (registers! assembly 0x8A000000 target left right)))
+(def or! (fn (assembly target left right) (registers! assembly 0xAA000000 target left right)))
+(def move! (fn (assembly target source) (or! assembly target 31 source)))
+(def multiply! (fn (assembly target left right) (registers! assembly 0x9B007C00 target left right)))
+(def divide! (fn (assembly target left right) (registers! assembly 0x9AC00C00 target left right)))
+; target = from - left * right
+(def multiply-subtract!
+  (fn (assembly target left right from)
+    (registers! assembly (+ 0x9B008000 (shift-left from 10)) target left right)))
+(def shift-left-register!
+  (fn (assembly target source count) (registers! assembly 0x9AC02000 target source count)))
+; Keeps the sign.
+(def shift-right-register!
+  (fn (assembly target source count) (registers! assembly 0x9AC02800 target source count)))
+
+; target = left if the condition holds, and else right.
+(def select!
+  (fn (assembly target left right condition)
+    (registers! assembly (+ 0x9A800000 (shift-left (field condition 4) 12)) target left right)))
+
+; Shifts by a constant, and the extraction of bits, which are all moves of a field of bits.
+(def bit-field!
+  (fn (assembly opcode target source rotate last)
+    (instruction! assembly
+                  (+ (+ opcode (+ (shift-left (field rotate 6) 16) (shift-left (field last 6) 10)))
+                     (+ (shift-left source 5) target)))))
+(def shift-left!
+  (fn (assembly target source count)
+    (bit-field! assembly 0xD3400000 target source (remainder (- 64 count) 64) (- 63 count))))
+(def shift-right!
+  (fn (assembly target source count) (bit-field! assembly 0xD3400000 target source count 63)))
+; Keeps the sign.
+(def shift-right-signed!
+  (fn (assembly target source count) (bit-field! assembly 0x93400000 target source count 63)))
+; The low `width` bits of the source.
+(def low-bits!
+  (fn (assembly target source width)
+    (bit-field! assembly 0xD3400000 target source 0 (- width 1))))
+
 (def with-immediate!
   (fn (assembly opcode target source immediate)
     (instruction! assembly
@@ -126,27 +184,107 @@
 (def add-immediate!
   (fn (assembly target source immediate)
     (with-immediate! assembly 0x91000000 target source immediate)))
-; Subtracts and sets the flags.
 (def subtract-immediate!
   (fn (assembly target source immediate)
+    (with-immediate! assembly 0xD1000000 target source immediate)))
+; Sets the flags from the register minus the immediate, and keeps no result.
+(def compare-immediate!
+  (fn (assembly register immediate) (with-immediate! assembly 0xF1000000 31 register immediate)))
+; Subtracts and sets the flags.
+(def subtract-immediate-flags!
+  (fn (assembly target source immediate)
     (with-immediate! assembly 0xF1000000 target source immediate)))
-; Stores the low byte of `register` at the address in `base` plus `offset`.
+
+; Loads and stores, at the address in `base` plus an offset in bytes.
+
+; With a signed offset of 9 bits. `mode` is 0 for the plain form, 1 to add the offset to the base
+; afterwards and 3 to add it before.
+(def unscaled!
+  (fn (assembly opcode register base offset mode)
+    (instruction! assembly
+                  (+ (+ opcode (+ (shift-left (signed-field offset 9) 12) (shift-left mode 10)))
+                     (+ (shift-left base 5) register)))))
+
+; A word: an offset from -256 to 255, or a multiple of 8 up to 32760.
+(def word-access!
+  (fn (assembly scaled unscaled register base offset)
+    (if (and (>= offset 0) (identical? (remainder offset 8) 0))
+        (with-immediate! assembly scaled register base (quotient offset 8))
+        (unscaled! assembly unscaled register base offset 0))))
+(def load!
+  (fn (assembly register base offset)
+    (word-access! assembly 0xF9400000 0xF8400000 register base offset)))
+(def store!
+  (fn (assembly register base offset)
+    (word-access! assembly 0xF9000000 0xF8000000 register base offset)))
+; Stores and then or before moves the base: the pushes and pops of a stack.
+(def store-moving-first!
+  (fn (assembly register base offset) (unscaled! assembly 0xF8000000 register base offset 3)))
+(def load-moving-after!
+  (fn (assembly register base offset) (unscaled! assembly 0xF8400000 register base offset 1)))
+(def store-moving-after!
+  (fn (assembly register base offset) (unscaled! assembly 0xF8000000 register base offset 1)))
+
+; A byte: an offset from -256 to 4095.
+(def byte-access!
+  (fn (assembly scaled unscaled register base offset)
+    (if (>= offset 0)
+        (with-immediate! assembly scaled register base offset)
+        (unscaled! assembly unscaled register base offset 0))))
+; Loads a byte and clears the rest of the register.
+(def load-byte!
+  (fn (assembly register base offset)
+    (byte-access! assembly 0x39400000 0x38400000 register base offset)))
+; Stores the low byte of the register.
 (def store-byte!
   (fn (assembly register base offset)
-    (with-immediate! assembly 0x39000000 register base offset)))
+    (byte-access! assembly 0x39000000 0x38000000 register base offset)))
 
 (def supervisor-call!
   (fn (assembly immediate)
     (instruction! assembly (+ 0xD4000001 (shift-left (field immediate 16) 5)))))
 
+; Branches and calls.
+
 (def branch!
   (fn (assembly label) (instruction-to! assembly 'branch label 0x14000000)))
+(def call!
+  (fn (assembly label) (instruction-to! assembly 'branch label 0x94000000)))
+(def jump-register!
+  (fn (assembly register) (instruction! assembly (+ 0xD61F0000 (shift-left register 5)))))
+(def call-register!
+  (fn (assembly register) (instruction! assembly (+ 0xD63F0000 (shift-left register 5)))))
+(def return! (fn (assembly) (instruction! assembly 0xD65F03C0)))
 
+; Conditions on the flags. `unsigned-` ones compare as unsigned numbers.
 (def condition-equal 0)
 (def condition-not-equal 1)
+(def condition-unsigned-at-least 2)
+(def condition-unsigned-below 3)
+(def condition-unsigned-above 8)
+(def condition-unsigned-at-most 9)
+(def condition-at-least 10)
+(def condition-below 11)
+(def condition-above 12)
+(def condition-at-most 13)
+
+; Conditional branches reach 1 MB, so they go to labels of the same function only.
 (def branch-if!
   (fn (assembly condition label)
     (instruction-to! assembly 'conditional-branch label (+ 0x54000000 (field condition 4)))))
+(def branch-if-zero!
+  (fn (assembly register label)
+    (instruction-to! assembly 'conditional-branch label (+ 0xB4000000 register))))
+(def branch-if-not-zero!
+  (fn (assembly register label)
+    (instruction-to! assembly 'conditional-branch label (+ 0xB5000000 register))))
+; Over the next instruction: what is far away is reached by an unconditional branch after these.
+(def skip-if!
+  (fn (assembly condition) (instruction! assembly (+ 0x54000040 (field condition 4)))))
+(def skip-if-zero!
+  (fn (assembly register) (instruction! assembly (+ 0xB4000040 register))))
+(def skip-if-not-zero!
+  (fn (assembly register) (instruction! assembly (+ 0xB5000040 register))))
 
 ; Puts the address of the label in the register: the page it is on (`adrp`), then its place there.
 (def address!
@@ -156,14 +294,6 @@
                          (+ 0x91000000 (+ (shift-left register 5) register))))))
 
 ; Linking.
-
-; The signed number in a field of so many bits, which it must fit.
-(def signed-field
-  (fn (n bits)
-    (let ((half (shift-left 1 (- bits 1))))
-      (if (and (>= n (- 0 half)) (< n half))
-          (bit-and n (- (shift-left 1 bits) 1))
-          (panic "a label is out of reach")))))
 
 (def label-address
   (fn (label code-address data-address)
