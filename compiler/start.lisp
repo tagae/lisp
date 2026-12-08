@@ -45,7 +45,7 @@
 (def write-call! (fn () (system-call! 4 64)))
 (def exit-call! (fn () (system-call! 1 94)))
 
-; x1 bytes of addresses that cannot be used yet.
+; Reserves `size` bytes of addresses that cannot be used yet, and leaves their start in x0.
 (def reserve!
   (fn (size)
     (do (raw! 0 0)

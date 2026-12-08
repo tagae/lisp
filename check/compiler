@@ -2,7 +2,8 @@
 
 # Checks the compiler, with every build of the interpreter that it is given.
 #
-# - Each build must make the same compiler, lc1, with fixnum overflow checked.
+# - Each build must make the same compiler, lc1, with fixnum overflow checked and within a budget
+#   of memory. Nothing is freed while lc1 is made, so the compiler must not outgrow its budget.
 # - lc1 compiles itself into lc2, and lc2 into lc3, elsewhere and with another environment. All
 #   three must be the same.
 # - Programs and errors must behave as they do under the interpreter. A source that is wrong in
@@ -57,14 +58,23 @@ itself() {
     echo "$(runtime "$1") ${compiler#* "$root/compiler/prelude.lisp"}"
 }
 
+# The most that the heap of the interpreter may hold as it makes lc1: 32 MiB.
+budget=33554432
+
 for system in macos linux; do
     count=0
     for interpreter; do
         count=$((count + 1))
         # The lists of files are meant to be split.
         # shellcheck disable=SC2046,SC2086
-        INTERPRETER_CHECK_OVERFLOW=1 "$interpreter" $compiler -- $system "$work/$system-$count" \
-            $(itself $system)
+        INTERPRETER_CHECK_OVERFLOW=1 INTERPRETER_REPORT_HEAP=1 "$interpreter" $compiler -- \
+            $system "$work/$system-$count" $(itself $system) 2>"$work/stage1" || {
+            cat "$work/stage1"
+            exit 1
+        }
+        heap=$(sed -n 's/^heap: \([0-9]*\) bytes$/\1/p' "$work/stage1")
+        [ "$heap" -le $budget ] ||
+            fail "$interpreter: making lc1 for $system takes $heap bytes, over $budget"
         cmp -s "$work/$system-1" "$work/$system-$count" ||
             fail "$interpreter: its compiler for $system differs from that of $1"
     done
