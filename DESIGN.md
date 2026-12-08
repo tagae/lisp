@@ -216,7 +216,8 @@ the code generator.
 `let`, `cond`, `and`, `or`. The bodies of `fn` and `let` and the clauses of
 `cond` are implicit `do`s. `if` may leave out its else branch, which is then
 `nil`. `(and)` is `t`. `(do)`, `(or)`, `(cond)` and a `cond` of which no clause
-matches are `nil`.
+matches are `nil`. `def` and `set!` return `nil`. The names of the special
+forms are reserved: they cannot name a global, a parameter or a `let` binding.
 
 **Data**: pairs, interned symbols, fixnums, strings, bytevectors, functions
 and `nil`.
@@ -403,6 +404,11 @@ About thirty, and each exists because it cannot be written in Lisp-0:
 The last two groups are the **duals** (see below). Everything else that the
 compiler uses (list functions, string comparison, number parsing and printing,
 hash tables, formatted output) is Lisp-0 code in the prelude.
+
+**Primitives are values.** The name of a primitive is a global whose value is a
+function, which can be passed around and called like any other. `set!` of it is
+an error, so compiled code can always emit a call by that name inline. The code
+generator also provides each primitive as a function, for the other uses.
 
 **Compile-only primitives.** Lisp-0 also defines `syscall` and raw memory
 access (read and write a word or a byte at an address, the address of an
