@@ -1,0 +1,41 @@
+/*
+ * The errors that the interpreter reports. Each has one message and one exit status, the same as in
+ * compiled code, so that a failing program behaves identically on both sides. An error writes the
+ * line `error: <message>` to stderr and exits: there is no recovery.
+ *
+ * Statuses below 30 are errors in the source itself, the others happen at run time. 18 to 20 (a
+ * reserved name used as a variable, a second definition, a `set!` of a primitive) are missing: the
+ * compiler checks for them, and the interpreter does not.
+ */
+
+#ifndef ERROR_H
+#define ERROR_H
+
+enum error {
+    ERROR_NON_ASCII = 10,
+    ERROR_BAD_CHARACTER = 11,
+    ERROR_BAD_ESCAPE = 12,
+    ERROR_UNTERMINATED_STRING = 13,
+    ERROR_BAD_INTEGER = 14,
+    ERROR_INTEGER_RANGE = 15,
+    ERROR_UNBALANCED_FORM = 16,
+    ERROR_MALFORMED_FORM = 17,
+    ERROR_UNBOUND_VARIABLE = 30,
+    ERROR_NOT_A_FUNCTION = 31,
+    ERROR_ARGUMENT_COUNT = 32,
+    ERROR_WRONG_TYPE = 33,
+    ERROR_INDEX_RANGE = 34,
+    ERROR_VALUE_RANGE = 35,
+    ERROR_DIVISION_BY_ZERO = 36,
+    ERROR_SHIFT_RANGE = 37,
+    ERROR_STACK_OVERFLOW = 38,
+    ERROR_OUT_OF_MEMORY = 39,
+    ERROR_CANNOT_READ = 40,
+    ERROR_CANNOT_WRITE = 41,
+    ERROR_WRITE_FAILED = 42
+};
+
+/* Reports the error and exits with its status. It does not return. */
+void fail(enum error error);
+
+#endif

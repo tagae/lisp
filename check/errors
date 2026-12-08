@@ -1,0 +1,62 @@
+#!/bin/sh
+
+# Checks that every error has its message and its exit status, and that asking for more memory than
+# the heap can hold is one of them. An error ends the process, so each takes a run of check-object
+# (see object.c), of every build that is given.
+#
+# Usage, from the repository root: check/errors build/<compiler>/check-object... (`make test`)
+
+set -o errexit -o nounset
+
+[ $# -gt 0 ] || {
+    echo "Usage: $0 build/<compiler>/check-object..." >&2
+    exit 2
+}
+
+failed=
+
+# expect STATUS MESSAGE ARGUMENT...
+expect() {
+    expected_status=$1
+    expected="error: $2"
+    shift 2
+    status=0
+    output=$("$program" "$@" 2>&1) || status=$?
+    if [ "$status" -ne "$expected_status" ] || [ "$output" != "$expected" ]; then
+        echo "$program $*: exit status $status: $output"
+        failed=yes
+    fi
+}
+
+for program; do
+    while read -r status message; do
+        expect "$status" "$message" fail "$status"
+    done <<END
+10 non-ASCII byte
+11 bad character
+12 bad escape
+13 unterminated string
+14 bad integer
+15 integer out of range
+16 unbalanced form
+17 malformed special form
+30 unbound variable
+31 not a function
+32 wrong number of arguments
+33 wrong type
+34 index out of range
+35 value out of range
+36 division by zero
+37 shift count out of range
+38 stack overflow
+39 out of memory
+40 cannot read file
+41 cannot write file
+42 write failed
+END
+    for exhaust in exhaust-bytes exhaust-vector exhaust-object; do
+        expect 39 'out of memory' $exhaust
+    done
+done
+
+[ -z "$failed" ]
