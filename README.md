@@ -2,7 +2,8 @@ A self-hosting functional Lisp whose compiler is written in itself and emits ARM
 executables directly. See [DESIGN.md](DESIGN.md) for the objectives and the design, and
 [NAMING.md](NAMING.md) for the choice of a name.
 
-Nothing runs yet: the interpreter and the compiler are stubs.
+The interpreter runs Lisp-0 programs (`build/gcc/interpreter file... [-- argument...]`). The
+compiler is a stub.
 
 
 Layout

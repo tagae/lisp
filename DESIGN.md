@@ -524,9 +524,9 @@ index, `n` a fixnum and `x` any value:
   `(bytes-set! b i n)`, with `n` in 0–255, read and write one byte.
 - `(vector n)` is a new vector of `n` elements, each `nil`. `(vector-get v i)`
   and `(vector-set! v i x)` read and write one element.
-- `(bytes->string b n)` is the string of the first `n` bytes of `b`. A byte
-  above 127 among them is `value out of range`. `(string-byte s i)` reads one
-  byte of a string.
+- `(bytes->string b n)` is the string of the first `n` bytes of `b`. An `n`
+  outside 0 to the length of `b`, or a byte above 127 among those bytes, is
+  `value out of range`. `(string-byte s i)` reads one byte of a string.
 - `(symbol s)` is the symbol named `s`. `(symbol "nil")` is no exception, as in
   Clojure: it is a symbol, not `nil`, and no source text reads as it. `symbol`
   therefore needs no special case on either side.
@@ -600,7 +600,8 @@ compiler builds it on any 64-bit host. It is needed for every build, forever.
 **It is as small as it can be**: about 1,000–1,500 lines. What keeps it small:
 
 - **It only runs files.** `interpreter file... -- argument...` evaluates the
-  top-level forms of each file in order and exits. There is no REPL.
+  top-level forms of each file in order and exits. It reads them all first, so
+  that nothing runs if reading one fails. There is no REPL.
 - **Errors exit.** An error writes its message from the table and exits with
   its status. There is no recovery, so no `setjmp`.
 - **The compiler checks the source.** The interpreter leaves out the program

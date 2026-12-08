@@ -38,4 +38,10 @@ enum error {
 /* Reports the error and exits with its status. It does not return. */
 void fail(enum error error);
 
+/*
+ * Reports a fixnum overflow and exits. Not an error of Lisp-0, which leaves overflow undefined: a
+ * check that the interpreter can be asked to make.
+ */
+void fail_overflow(void);
+
 #endif

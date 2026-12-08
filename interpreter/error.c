@@ -63,3 +63,9 @@ void fail(enum error error)
     fprintf(stderr, "error: %s\n", message(error));
     exit(error);
 }
+
+void fail_overflow(void)
+{
+    fprintf(stderr, "check: fixnum overflow\n");
+    exit(50);
+}

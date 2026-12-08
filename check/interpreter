@@ -1,10 +1,10 @@
 #!/bin/sh
 
-# Checks every build of the interpreter that it is given, one per C compiler.
+# Checks every build of the interpreter that it is given, one per C compiler, as a whole: the
+# programs in check/lisp0, each of which must write what its .stdout file holds and exit with status
+# 0, then the errors of Lisp-0 and the command line.
 #
-# For now the interpreter is a stub, so the only check is that each build runs and reports that it
-# is one. The checks of Lisp-0 itself, and the comparison of the lc1 that each build produces, come
-# here.
+# The comparison of the lc1 that each build produces comes here once there is a compiler.
 #
 # Usage, from the repository root: check/interpreter build/<compiler>/interpreter... (`make test`)
 
@@ -15,15 +15,279 @@ set -o errexit -o nounset
     exit 2
 }
 
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+unset INTERPRETER_CHECK_OVERFLOW INTERPRETER_REPORT_HEAP
+
 failed=
 
-for interpreter; do
+# expect STATUS STDOUT STDERR ARGUMENT...: runs the interpreter with the arguments.
+expect() {
+    expected_status=$1
+    expected_stdout=$2
+    expected_stderr=$3
+    shift 3
     status=0
-    output=$($interpreter 2>&1) || status=$?
-    if [ $status -ne 2 ] || [ "$output" != 'interpreter: not implemented' ]; then
-        echo "$interpreter: exit status $status: $output"
+    "$interpreter" "$@" >"$work/stdout" 2>"$work/stderr" || status=$?
+    stdout=$(cat "$work/stdout")
+    stderr=$(cat "$work/stderr")
+    if [ "$status" -ne "$expected_status" ] || [ "$stdout" != "$expected_stdout" ] ||
+        [ "$stderr" != "$expected_stderr" ]; then
+        echo "$interpreter $*: exit status $status, stdout: $stdout, stderr: $stderr"
         failed=yes
     fi
+}
+
+# program NAME SOURCE: writes a program to $work/NAME.lisp.
+program() {
+    printf '%s\n' "$2" >"$work/$1.lisp"
+}
+
+# expect_error STATUS MESSAGE SOURCE
+expect_error() {
+    program error "$3"
+    expect "$1" '' "error: $2" "$work/error.lisp"
+}
+
+# errors STATUS MESSAGE: the sources on stdin, one a line, all fail in this way.
+errors() {
+    while read -r source; do
+        expect_error "$1" "$2" "$source"
+    done
+}
+
+check_programs() {
+    for source in check/lisp0/*.lisp; do
+        expect 0 "$(cat "${source%.lisp}.stdout")" '' "$source" -- "$work/scratch"
+        # None of them overflows.
+        INTERPRETER_CHECK_OVERFLOW=1
+        export INTERPRETER_CHECK_OVERFLOW
+        expect 0 "$(cat "${source%.lisp}.stdout")" '' "$source" -- "$work/scratch"
+        unset INTERPRETER_CHECK_OVERFLOW
+    done
+}
+
+check_errors() {
+    errors 33 'wrong type' <<'END'
+(first 1)
+(rest "a")
+(+ 'a 1)
+(+ 1 nil)
+(- t 1)
+(* 1 "")
+(quotient 'a 0)
+(quotient 1 'a)
+(remainder nil 1)
+(< 1 'b)
+(bit-and 1 nil)
+(bit-or nil 1)
+(shift-left nil 1)
+(shift-left 1 nil)
+(shift-right 'a 99)
+(string-length 'a)
+(string-byte (bytes 1) 0)
+(string-byte "a" nil)
+(bytes->string "a" 0)
+(bytes->string (bytes 1) nil)
+(bytes nil)
+(bytes-length "a")
+(bytes-get (vector 1) 0)
+(bytes-set! (vector 1) 9 999)
+(bytes-set! (bytes 1) nil 999)
+(bytes-set! (bytes 1) 0 nil)
+(vector nil)
+(vector-length (bytes 1))
+(vector-get nil 0)
+(vector-set! (bytes 1) 0 0)
+(symbol 'a)
+(symbol-name "a")
+(symbol-name nil)
+(read-file (bytes 1))
+(write-file 1 "a")
+(write-file "x" "y")
+(write nil (bytes 0))
+(write 1 "a")
+(exit nil)
+END
+    errors 34 'index out of range' <<'END'
+(string-byte "a" 1)
+(string-byte "a" -1)
+(string-byte "" 0)
+(bytes-get (bytes 0) 0)
+(bytes-set! (bytes 2) 2 0)
+(bytes-set! (bytes 2) 2 nil)
+(vector-get (vector 1) 1)
+(vector-set! (vector 1) -1 0)
+END
+    errors 35 'value out of range' <<'END'
+(bytes -1)
+(vector -1)
+(bytes-set! (bytes 1) 0 256)
+(bytes-set! (bytes 1) 0 -1)
+(bytes->string (bytes 1) 2)
+(bytes->string (bytes 1) -1)
+(let ((b (bytes 2))) (do (bytes-set! b 1 128) (bytes->string b 2)))
+(write 0 (bytes 0))
+(write 3 (bytes 0))
+(write -1 (bytes 0))
+(write 3 nil)
+(exit 256)
+(exit -1)
+END
+    errors 36 'division by zero' <<'END'
+(quotient 1 0)
+(remainder 1 0)
+END
+    errors 37 'shift count out of range' <<'END'
+(shift-left 1 64)
+(shift-right 1 -1)
+END
+    errors 38 'stack overflow' <<'END'
+(def f (fn () (pair 1 (f)))) (f)
+END
+    errors 39 'out of memory' <<'END'
+(bytes 1152921504606846975)
+(vector 1152921504606846975)
+END
+    errors 40 'cannot read file' <<'END'
+(read-file "/nonexistent/file")
+(read-file "")
+(read-file ".")
+(let ((b (bytes 3))) (do (bytes-set! b 0 46) (read-file (bytes->string b 3))))
+END
+    errors 41 'cannot write file' <<'END'
+(write-file "/nonexistent/file" (bytes 0))
+(write-file "." (bytes 0))
+END
+    errors 32 'wrong number of arguments' <<'END'
+(+ 1)
+(arguments 1)
+END
+    # `write` fails when stdout is closed.
+    program closed '(write 1 (bytes 1))'
+    status=0
+    "$interpreter" "$work/closed.lisp" >&- 2>"$work/stderr" || status=$?
+    if [ $status -ne 42 ] || [ "$(cat "$work/stderr")" != 'error: write failed' ]; then
+        echo "$interpreter, stdout closed: exit status $status: $(cat "$work/stderr")"
+        failed=yes
+    fi
+}
+
+check_command_line() {
+    usage='usage: interpreter file... [-- argument...]'
+    expect 2 '' "$usage"
+    expect 2 '' "$usage" -- a
+    expect 40 '' 'error: cannot read file' "$work/missing.lisp"
+
+    program empty ''
+    expect 0 '' '' "$work/empty.lisp"
+
+    program exit '(exit 7) (exit 8)'
+    expect 7 '' '' "$work/exit.lisp"
+
+    program streams '
+        (def b (bytes 1))
+        (bytes-set! b 0 111)
+        (write 1 b)
+        (bytes-set! b 0 101)
+        (write 2 b)'
+    expect 0 o e "$work/streams.lisp"
+
+    # Writes each argument and a line feed after it.
+    program echo '
+        (def copy (fn (s b i)
+          (if (< i (string-length s))
+              (do (bytes-set! b i (string-byte s i)) (copy s b (+ i 1)))
+              (do (bytes-set! b i 10) b))))
+        (def echo (fn (all)
+          (if all
+              (do (write 1 (copy (first all) (bytes (+ (string-length (first all)) 1)) 0))
+                  (echo (rest all))))))
+        (echo (arguments))'
+    expect 0 '' '' "$work/echo.lisp"
+    expect 0 '' '' "$work/echo.lisp" --
+    expect 0 'a
+b c
+
+--
+d' '' "$work/echo.lisp" -- a 'b c' '' -- d
+    expect 10 '' 'error: non-ASCII byte' "$work/echo.lisp" -- "$(printf '\303\251')"
+
+    # The files are evaluated in order, with the same globals.
+    program define '(def x 5)'
+    program use '(exit x)'
+    expect 5 '' '' "$work/define.lisp" "$work/use.lisp"
+    expect 30 '' 'error: unbound variable' "$work/use.lisp" "$work/define.lisp"
+
+    # Nothing runs unless every file can be read.
+    program unbalanced '('
+    expect 16 '' 'error: unbalanced form' "$work/exit.lisp" "$work/unbalanced.lisp"
+    expect 40 '' 'error: cannot read file' "$work/exit.lisp" "$work/missing.lisp"
+}
+
+check_overflow_mode() {
+    for source in '(+ 1152921504606846975 1)' '(+ -1152921504606846976 -1)' \
+        '(- -1152921504606846976 1)' '(- 0 -1152921504606846976)' \
+        '(* 1152921504606846975 2)' '(* 576460752303423488 2)' \
+        '(* -1152921504606846976 -1)' '(* 2147483648 2147483648)' \
+        '(quotient -1152921504606846976 -1)' '(shift-left 1 60)' '(shift-left 1 63)' \
+        '(shift-left -3 60)'; do
+        program overflow "$source"
+        # It wraps, unless the check is on.
+        expect 0 '' '' "$work/overflow.lisp"
+        INTERPRETER_CHECK_OVERFLOW=1
+        export INTERPRETER_CHECK_OVERFLOW
+        expect 50 '' 'check: fixnum overflow' "$work/overflow.lisp"
+        unset INTERPRETER_CHECK_OVERFLOW
+    done
+
+    # It wraps at 61 bits.
+    program wraps '
+        (def largest 1152921504606846975)
+        (def smallest -1152921504606846976)
+        (def expect (fn (n holds) (if holds nil (exit n))))
+        (expect 1 (identical? (+ largest 1) smallest))
+        (expect 2 (identical? (- smallest 1) largest))
+        (expect 3 (identical? (* largest 2) -2))
+        (expect 4 (identical? (quotient smallest -1) smallest))
+        (expect 5 (identical? (shift-left 1 60) smallest))
+        (expect 6 (identical? (shift-left 1 61) 0))'
+    expect 0 '' '' "$work/wraps.lisp"
+}
+
+# The report comes however the program ends, and a loop that captures nothing does not grow the
+# heap.
+check_heap_report() {
+    INTERPRETER_REPORT_HEAP=1
+    export INTERPRETER_REPORT_HEAP
+    for ending in '0 nil' '3 (exit 3)' '31 (1)'; do
+        program heap "${ending#* }"
+        status=0
+        "$interpreter" "$work/heap.lisp" 2>"$work/stderr" || status=$?
+        if [ $status -ne "${ending%% *}" ] ||
+            ! grep -q '^heap: [1-9][0-9]* bytes$' "$work/stderr"; then
+            echo "$interpreter, heap report of ${ending#* }: status $status: $(cat "$work/stderr")"
+            failed=yes
+        fi
+    done
+    for n in 10 1000000; do
+        program heap "(def loop (fn (n) (if (< 0 n) (loop (- n 1))))) (loop $n)"
+        "$interpreter" "$work/heap.lisp" 2>"$work/heap-$n"
+    done
+    if [ "$(cat "$work/heap-10")" != "$(cat "$work/heap-1000000")" ]; then
+        echo "$interpreter: a loop grew the heap: $(cat "$work/heap-10" "$work/heap-1000000")"
+        failed=yes
+    fi
+    unset INTERPRETER_REPORT_HEAP
+}
+
+for interpreter; do
+    check_programs
+    check_errors
+    check_command_line
+    check_overflow_mode
+    check_heap_report
 done
 
 [ -z "$failed" ]
