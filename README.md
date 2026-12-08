@@ -2,8 +2,8 @@ A self-hosting functional Lisp whose compiler is written in itself and emits ARM
 executables directly. See [DESIGN.md](DESIGN.md) for the objectives and the design, and
 [NAMING.md](NAMING.md) for the choice of a name.
 
-The interpreter runs Lisp-0 programs (`build/gcc/interpreter file... [-- argument...]`). The
-compiler is a stub.
+The interpreter runs Lisp-0 programs (`build/gcc/interpreter file... [-- argument...]`). Of the
+compiler, only the library that it is written with exists, `compiler/prelude.lisp`.
 
 
 Layout

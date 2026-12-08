@@ -1,8 +1,8 @@
 #!/bin/sh
 
 # Checks every build of the interpreter that it is given, one per C compiler, as a whole: the
-# programs in check/lisp0, each of which must write what its .stdout file holds and exit with status
-# 0, then the errors of Lisp-0 and the command line.
+# programs in check/lisp0, and check/prelude.lisp with the prelude, each of which must write what
+# its .stdout file holds and exit with status 0, then the errors of Lisp-0 and the command line.
 #
 # The comparison of the lc1 that each build produces comes here once there is a compiler.
 #
@@ -57,15 +57,23 @@ errors() {
     done
 }
 
+# expect_program FILE...: the files make a program, whose expected output is next to the last one.
+# It must not overflow either.
+expect_program() {
+    for last; do :; done
+    output=$(cat "${last%.lisp}.stdout")
+    expect 0 "$output" '' "$@" -- "$work/scratch"
+    INTERPRETER_CHECK_OVERFLOW=1
+    export INTERPRETER_CHECK_OVERFLOW
+    expect 0 "$output" '' "$@" -- "$work/scratch"
+    unset INTERPRETER_CHECK_OVERFLOW
+}
+
 check_programs() {
     for source in check/lisp0/*.lisp; do
-        expect 0 "$(cat "${source%.lisp}.stdout")" '' "$source" -- "$work/scratch"
-        # None of them overflows.
-        INTERPRETER_CHECK_OVERFLOW=1
-        export INTERPRETER_CHECK_OVERFLOW
-        expect 0 "$(cat "${source%.lisp}.stdout")" '' "$source" -- "$work/scratch"
-        unset INTERPRETER_CHECK_OVERFLOW
+        expect_program "$source"
     done
+    expect_program compiler/prelude.lisp check/prelude.lisp
 }
 
 check_errors() {
