@@ -3,9 +3,7 @@
 # Checks every build of the interpreter that it is given, one per C compiler, as a whole: the
 # programs in check/lisp0, and those that check parts of the compiler, check/prelude.lisp and
 # check/assembler.lisp, each of which must write what its .stdout file holds and exit with status 0,
-# then the errors of Lisp-0 and the command line.
-#
-# The comparison of the lc1 that each build produces comes here once there is a compiler.
+# then the errors of check/errors.table and the command line.
 #
 # Usage, from the repository root: check/interpreter build/<compiler>/interpreter... (`make test`)
 
@@ -15,6 +13,8 @@ set -o errexit -o nounset
     echo "Usage: $0 build/<compiler>/interpreter..." >&2
     exit 2
 }
+
+. check/messages
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -51,13 +51,6 @@ expect_error() {
     expect "$1" '' "error: $2" "$work/error.lisp"
 }
 
-# errors STATUS MESSAGE: the sources on stdin, one a line, all fail in this way.
-errors() {
-    while read -r source; do
-        expect_error "$1" "$2" "$source"
-    done
-}
-
 # expect_program FILE...: the files make a program, whose expected output is next to the last one.
 # It must not overflow either.
 expect_program() {
@@ -72,108 +65,16 @@ expect_program() {
 
 check_programs() {
     for source in check/lisp0/*.lisp; do
-        expect_program "$source"
+        expect_program compiler/prelude.lisp "$source"
     done
     expect_program compiler/prelude.lisp check/prelude.lisp
     expect_program compiler/prelude.lisp compiler/assembler.lisp check/assembler.lisp
 }
 
 check_errors() {
-    errors 33 'wrong type' <<'END'
-(first 1)
-(rest "a")
-(+ 'a 1)
-(+ 1 nil)
-(- t 1)
-(* 1 "")
-(quotient 'a 0)
-(quotient 1 'a)
-(remainder nil 1)
-(< 1 'b)
-(bit-and 1 nil)
-(bit-or nil 1)
-(shift-left nil 1)
-(shift-left 1 nil)
-(shift-right 'a 99)
-(string-length 'a)
-(string-byte (bytes 1) 0)
-(string-byte "a" nil)
-(bytes->string "a" 0)
-(bytes->string (bytes 1) nil)
-(bytes nil)
-(bytes-length "a")
-(bytes-get (vector 1) 0)
-(bytes-set! (vector 1) 9 999)
-(bytes-set! (bytes 1) nil 999)
-(bytes-set! (bytes 1) 0 nil)
-(vector nil)
-(vector-length (bytes 1))
-(vector-get nil 0)
-(vector-set! (bytes 1) 0 0)
-(symbol 'a)
-(symbol-name "a")
-(symbol-name nil)
-(read-file (bytes 1))
-(write-file 1 "a")
-(write-file "x" "y")
-(write nil (bytes 0))
-(write 1 "a")
-(exit nil)
-END
-    errors 34 'index out of range' <<'END'
-(string-byte "a" 1)
-(string-byte "a" -1)
-(string-byte "" 0)
-(bytes-get (bytes 0) 0)
-(bytes-set! (bytes 2) 2 0)
-(bytes-set! (bytes 2) 2 nil)
-(vector-get (vector 1) 1)
-(vector-set! (vector 1) -1 0)
-END
-    errors 35 'value out of range' <<'END'
-(bytes -1)
-(vector -1)
-(bytes-set! (bytes 1) 0 256)
-(bytes-set! (bytes 1) 0 -1)
-(bytes->string (bytes 1) 2)
-(bytes->string (bytes 1) -1)
-(let ((b (bytes 2))) (do (bytes-set! b 1 128) (bytes->string b 2)))
-(write 0 (bytes 0))
-(write 3 (bytes 0))
-(write -1 (bytes 0))
-(write 3 nil)
-(exit 256)
-(exit -1)
-END
-    errors 36 'division by zero' <<'END'
-(quotient 1 0)
-(remainder 1 0)
-END
-    errors 37 'shift count out of range' <<'END'
-(shift-left 1 64)
-(shift-right 1 -1)
-END
-    errors 38 'stack overflow' <<'END'
-(def f (fn () (pair 1 (f)))) (f)
-END
-    errors 39 'out of memory' <<'END'
-(bytes 1152921504606846975)
-(vector 1152921504606846975)
-END
-    errors 40 'cannot read file' <<'END'
-(read-file "/nonexistent/file")
-(read-file "")
-(read-file ".")
-(let ((b (bytes 3))) (do (bytes-set! b 0 46) (read-file (bytes->string b 3))))
-END
-    errors 41 'cannot write file' <<'END'
-(write-file "/nonexistent/file" (bytes 0))
-(write-file "." (bytes 0))
-END
-    errors 32 'wrong number of arguments' <<'END'
-(+ 1)
-(arguments 1)
-END
+    while read -r status source; do
+        expect_error "$status" "$(message_of "$status")" "$source"
+    done <check/errors.table
     # `write` fails when stdout is closed.
     program closed '(write 1 (bytes 1))'
     status=0

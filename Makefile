@@ -1,5 +1,6 @@
 .PHONY: \
 	interpreter \
+	compiler \
 	test \
 	clean
 
@@ -25,6 +26,22 @@ reader_checks := $(COMPILERS:%=build/%/check-reader)
 eval_checks := $(COMPILERS:%=build/%/check-eval)
 
 interpreter: $(interpreters)
+
+# The compiler, built from source for the system that this runs on, which must be arm64 macOS or
+# arm64 Linux. The interpreter loads these sources, in order, to run it. As a program, it is the
+# same ones with the runtime after the prelude.
+export compiler_files := prelude assembler macho elf reader check code primitives start compiler
+system := $(if $(filter Darwin,$(shell uname -s)),macos,linux)
+loaded := $(compiler_files:%=compiler/%.lisp)
+program := compiler/prelude.lisp compiler/runtime-$(system).lisp compiler/runtime.lisp \
+	$(filter-out compiler/prelude.lisp,$(loaded))
+builder := build/$(firstword $(COMPILERS))/interpreter
+
+compiler: build/lc
+
+build/lc: $(builder) $(wildcard compiler/*.lisp)
+	$(builder) $(loaded) -- $(system) $@ $(program)
+	chmod +x $@
 
 build/%/interpreter: $(interpreter_sources) $(interpreter_headers)
 	mkdir -p $(dir $@)
@@ -56,6 +73,7 @@ test: interpreter $(lexer_checks) $(object_checks) $(reader_checks) $(eval_check
 	done
 	check/errors $(COMPILERS:%=build/%)
 	check/executables $(interpreters)
+	check/compiler $(interpreters)
 
 clean:
 	rm -rf build/

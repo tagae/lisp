@@ -1,14 +1,7 @@
-; The primitives on files, with the first argument as the path of a file to write. A check that
-; fails writes its name, and the program ends with `done`.
+; The primitives on files, with the first argument as the path of a file to write. The prelude is
+; loaded before it. A check that fails writes its name, and the program ends with `done`.
 
-(def copy
-  (fn (string buffer i)
-    (if (< i (string-length string))
-        (do (bytes-set! buffer i (string-byte string i))
-            (copy string buffer (+ i 1)))
-        buffer)))
-(def say (fn (string) (write 1 (copy string (bytes (string-length string)) 0))))
-(def expect (fn (name holds) (if holds nil (say name))))
+(def expect (fn (name holds) (if holds nil (print name))))
 
 (def fill
   (fn (buffer i)
@@ -34,4 +27,4 @@
 (write-file path (bytes 0))
 (expect "empty-file\n" (identical? (bytes-length (read-file path)) 0))
 
-(say "done\n")
+(print "done\n")

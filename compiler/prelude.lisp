@@ -136,11 +136,14 @@
         (bytes-set! (vector-get buffer 0) (buffer-length buffer) byte)
         (vector-set! buffer 1 (+ (buffer-length buffer) 1)))))
 
+; The first `count` bytes of `source`.
+(def buffer-add-prefix!
+  (fn (buffer source count)
+    (do (buffer-reserve! buffer count)
+        (bytes-copy! source (vector-get buffer 0) (buffer-length buffer) count)
+        (vector-set! buffer 1 (+ (buffer-length buffer) count)))))
 (def buffer-add-bytes!
-  (fn (buffer source)
-    (do (buffer-reserve! buffer (bytes-length source))
-        (bytes-copy! source (vector-get buffer 0) (buffer-length buffer) (bytes-length source))
-        (vector-set! buffer 1 (+ (buffer-length buffer) (bytes-length source))))))
+  (fn (buffer source) (buffer-add-prefix! buffer source (bytes-length source))))
 
 (def buffer-add-string!
   (fn (buffer string)

@@ -70,7 +70,7 @@
 (is-string "buffer-empty-string" (buffer->string b) "")
 (buffer-push! b 65)
 (buffer-add-string! b "bc")
-(buffer-add-bytes! b (string->bytes "de"))
+(buffer-add-prefix! b (string->bytes "dexx") 2)
 (is-string "buffer-content" (buffer->string b) "Abcde")
 (is "buffer-get" (buffer-get b 1) 98)
 (buffer-set! b 0 97)

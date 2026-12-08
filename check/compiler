@@ -1,0 +1,202 @@
+#!/bin/sh
+
+# Checks the compiler, with every build of the interpreter that it is given.
+#
+# - Each build must make the same compiler, lc1, with fixnum overflow checked.
+# - lc1 compiles itself into lc2, and lc2 into lc3, elsewhere and with another environment. All
+#   three must be the same.
+# - Programs and errors must behave as they do under the interpreter. A source that is wrong in
+#   itself fails to compile, with what running it gives.
+#
+# The chain is checked for the system that this runs on, which must be arm64 macOS or arm64 Linux.
+# On another host, only that each build makes the same compiler for both.
+#
+# Usage: `make test`, which runs it from the repository root with the interpreters it built.
+
+set -o errexit -o nounset
+
+[ $# -gt 0 ] || {
+    echo "Usage: $0 build/<compiler>/interpreter..." >&2
+    exit 2
+}
+
+. check/messages
+
+root=$(pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# limited COMMAND...: gives a compiled program a minute, so that one that loops fails the check.
+limited() {
+    perl -e 'alarm 60; exec @ARGV' "$@"
+}
+
+failed=
+fail() {
+    echo "$*"
+    failed=yes
+}
+
+case "$(uname -s) $(uname -m)" in
+'Darwin arm64') target=macos ;;
+'Linux aarch64') target=linux ;;
+*) target= ;;
+esac
+
+# The sources of the compiler, which the interpreter loads, in the order that the Makefile gives.
+compiler=
+for name in ${compiler_files:?is set by the Makefile}; do
+    compiler="$compiler $root/compiler/$name.lisp"
+done
+# runtime SYSTEM: what every program starts with.
+runtime() {
+    echo "$root/compiler/prelude.lisp $root/compiler/runtime-$1.lisp $root/compiler/runtime.lisp"
+}
+# itself SYSTEM: the compiler as a program, the prelude coming first.
+itself() {
+    echo "$(runtime "$1") ${compiler#* "$root/compiler/prelude.lisp"}"
+}
+
+for system in macos linux; do
+    count=0
+    for interpreter; do
+        count=$((count + 1))
+        # The lists of files are meant to be split.
+        # shellcheck disable=SC2046,SC2086
+        INTERPRETER_CHECK_OVERFLOW=1 "$interpreter" $compiler -- $system "$work/$system-$count" \
+            $(itself $system)
+        cmp -s "$work/$system-1" "$work/$system-$count" ||
+            fail "$interpreter: its compiler for $system differs from that of $1"
+    done
+done
+
+[ -n "$target" ] || {
+    [ -z "$failed" ]
+    exit
+}
+
+lc1=$work/$target-1
+chmod +x "$lc1"
+# shellcheck disable=SC2046
+limited "$lc1" -- $target "$work/lc2" $(itself $target) || {
+    echo "lc1 cannot compile the compiler: exit status $?"
+    exit 1
+}
+cmp -s "$lc1" "$work/lc2" || fail 'lc1 and lc2 differ'
+chmod +x "$work/lc2"
+# shellcheck disable=SC2046
+(cd "$work" && limited env -i "$work/lc2" -- $target lc3 $(itself $target)) || fail 'lc2 fails'
+cmp -s "$work/lc2" "$work/lc3" || fail 'lc2 and lc3 differ'
+
+# build SOURCE...: compiles a program into $work/program, afresh. Returns the compiler's status.
+build() {
+    rm -f "$work/program"
+    # shellcheck disable=SC2046
+    limited "$work/lc2" -- $target "$work/program" $(runtime $target) "$@" \
+        >"$work/stdout" 2>"$work/stderr"
+}
+
+# run STATUS STDOUT STDERR ARGUMENT...: runs the program that was built last.
+run() {
+    expected_status=$1
+    expected_stdout=$2
+    expected_stderr=$3
+    shift 3
+    status=0
+    limited "$work/program" "$@" >"$work/stdout" 2>"$work/stderr" || status=$?
+    check_result "$expected_status" "$expected_stdout" "$expected_stderr" "$*"
+}
+
+# check_result STATUS STDOUT STDERR WHAT, from $status and the captured output.
+check_result() {
+    if [ "$status" -ne "$1" ] || [ "$(cat "$work/stdout")" != "$2" ] ||
+        [ "$(cat "$work/stderr")" != "$3" ]; then
+        fail "$4: exit status $status: $(head -c 300 "$work/stdout") $(head -c 300 "$work/stderr")"
+    fi
+}
+
+# expect_program SOURCE...: the output expected is next to the last source.
+expect_program() {
+    for last; do :; done
+    if build "$@"; then
+        chmod +x "$work/program"
+        run 0 "$(cat "${last%.lisp}.stdout")" '' -- "$work/scratch"
+    else
+        fail "$last: does not compile: $(cat "$work/stderr")"
+    fi
+}
+
+for source in check/lisp0/*.lisp; do
+    expect_program "$root/$source"
+done
+expect_program "$root/check/prelude.lisp"
+expect_program "$root/compiler/assembler.lisp" "$root/check/assembler.lisp"
+
+# expect_failure STATUS SOURCE: compiling fails so, or else running does.
+expect_failure() {
+    printf '%s\n' "$2" >"$work/error.lisp"
+    status=0
+    build "$work/error.lisp" || status=$?
+    if [ $status -eq 0 ]; then
+        chmod +x "$work/program"
+        limited "$work/program" >"$work/stdout" 2>"$work/stderr" || status=$?
+    fi
+    check_result "$1" '' "error: $(message_of "$1")" "$2"
+}
+
+for table in check/errors.table check/compiler-errors.table; do
+    while read -r expected source; do
+        expect_failure "$expected" "$source"
+    done <$table
+done
+
+# source NAME TEXT
+source_file() {
+    printf '%s\n' "$2" >"$work/$1.lisp"
+}
+
+# Bytes that a table cannot hold, and the arguments of a program.
+printf '(a \303\251' >"$work/bytes.lisp"
+status=0
+build "$work/bytes.lisp" || status=$?
+check_result 10 '' 'error: non-ASCII byte' 'a non-ASCII source'
+printf '; \001\n' >"$work/bytes.lisp"
+status=0
+build "$work/bytes.lisp" || status=$?
+check_result 11 '' 'error: bad character' 'a control character in a comment'
+
+source_file echo '
+    (def echo (fn (all)
+      (if all (do (print (string-append (first all) "\n")) (echo (rest all))))))
+    (echo (arguments))'
+build "$work/echo.lisp"
+chmod +x "$work/program"
+run 0 '' ''
+run 0 '' '' --
+run 0 'a
+b c
+
+--
+d' '' -- a 'b c' '' -- d
+run 10 '' 'error: non-ASCII byte' -- "$(printf '\303\251')"
+
+source_file closed '(write 1 (bytes 1))'
+build "$work/closed.lisp"
+chmod +x "$work/program"
+status=0
+: >"$work/stdout"
+limited "$work/program" >&- 2>"$work/stderr" || status=$?
+check_result 42 '' 'error: write failed' 'stdout closed'
+
+source_file exit '(exit 7) (exit 8)'
+build "$work/exit.lisp"
+chmod +x "$work/program"
+run 7 '' ''
+
+# A program that fills the heap.
+source_file fill '(def fill (fn () (do (bytes 100000000) (fill)))) (fill)'
+build "$work/fill.lisp"
+chmod +x "$work/program"
+run 39 '' 'error: out of memory'
+
+[ -z "$failed" ]

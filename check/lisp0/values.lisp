@@ -1,14 +1,7 @@
-; The primitives on values. A check that fails writes its name, and the program ends with `done`.
+; The primitives on values. The prelude is loaded before it. A check that fails writes its name, and
+; the program ends with `done`.
 
-(def copy
-  (fn (string buffer i)
-    (if (< i (string-length string))
-        (do (bytes-set! buffer i (string-byte string i))
-            (copy string buffer (+ i 1)))
-        buffer)))
-(def say (fn (string) (write 1 (copy string (bytes (string-length string)) 0))))
-(def expect (fn (name holds) (if holds nil (say name))))
-(def not (fn (x) (if x nil t)))
+(def expect (fn (name holds) (if holds nil (print name))))
 (def is (fn (name x y) (expect name (identical? x y))))
 
 ; Pairs.
@@ -119,4 +112,4 @@
 (def apply2 (fn (f x y) (f x y)))
 (is "primitive-value\n" (apply2 + 1 2) 3)
 
-(say "done\n")
+(print "done\n")

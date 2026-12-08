@@ -1,13 +1,7 @@
-; The special forms. A check that fails writes its name, and the program ends with `done`.
+; The special forms. The prelude is loaded before it. A check that fails writes its name, and the
+; program ends with `done`.
 
-(def copy
-  (fn (string buffer i)
-    (if (< i (string-length string))
-        (do (bytes-set! buffer i (string-byte string i))
-            (copy string buffer (+ i 1)))
-        buffer)))
-(def say (fn (string) (write 1 (copy string (bytes (string-length string)) 0))))
-(def expect (fn (name holds) (if holds nil (say name))))
+(def expect (fn (name holds) (if holds nil (print name))))
 
 (expect "quote\n" (identical? 'a (first '(a b))))
 (expect "if-true\n" (identical? (if 0 1 2) 1))
@@ -37,8 +31,8 @@
 (expect "other-literal\n" (if (identical? "literal" "literal") nil t))
 
 ; Left to right: this writes 123.
-(do (say "1") ((do (say "2") (fn (a b) nil)) (say "3") nil))
-(say "\n")
+(do (print "1") ((do (print "2") (fn (a b) nil)) (print "3") nil))
+(print "\n")
 
 ; Loops far deeper than any stack.
 (def sum (fn (n total) (if (< 0 n) (sum (- n 1) (+ total n)) total)))
@@ -49,7 +43,7 @@
 
 ; Recursion that is not in tail position.
 (def range (fn (n) (if (< 0 n) (pair n (range (- n 1))) nil)))
-(def length (fn (list) (if list (+ 1 (length (rest list))) 0)))
-(expect "recursion\n" (identical? (length (range 3000)) 3000))
+(def deep-length (fn (list) (if list (+ 1 (deep-length (rest list))) 0)))
+(expect "recursion\n" (identical? (deep-length (range 3000)) 3000))
 
-(say "done\n")
+(print "done\n")

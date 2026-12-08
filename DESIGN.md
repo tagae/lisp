@@ -139,17 +139,15 @@ them:
 Raw syscalls keep the no-libc rule, the primitives and the structure of the
 runtime as they are on Linux. They rely on an interface that Apple does not
 promise to keep, but the few the runtime needs (`read`, `write`, `open`,
-`close`, `mmap`, `mprotect`, `sigaction`, `sigaltstack`, `sigreturn`, `exit`)
-are old BSD calls. Since libSystem is in the process anyway, moving the duals
-onto its functions would only add imports to the writer.
+`close`, `mmap`, `mprotect`, `sigaction`, `exit`) are old BSD calls. Since
+libSystem is in the process anyway, moving the duals onto its functions would
+only add imports to the writer.
 
 **Settled by hand-emitting a program**, on macOS 26:
 
-- The image must be position-independent (`MH_PIE`), or the kernel kills it.
-  dyld therefore slides it, and the pointers in its static data (quoted
-  constants, the symbols that seed the symbol table) are rebased at start-up.
-  Code is not affected, since it reaches static data PC-relatively (see
-  [Code generation notes](#code-generation-notes)).
+- The image must be position-independent (`MH_PIE`), or the kernel kills it,
+  so dyld slides it. The static data holds no address, so there is nothing to
+  rebase (see [Code generation notes](#code-generation-notes)).
 - The writer emits the segments, `LC_LOAD_DYLINKER`, `LC_LOAD_DYLIB` of
   libSystem, `LC_UUID`, `LC_BUILD_VERSION`, `LC_MAIN`, `LC_CODE_SIGNATURE` and
   empty symbol tables. The symbol tables are not needed there, but older systems
@@ -489,16 +487,14 @@ resource limits: where they happen is not defined and differs between the two
 sides. The differential corpus checks that unbounded recursion and allocation
 fail, never where. Each side detects stack overflow in its cheapest way:
 
-- Compiled code has no check on calls. At start-up the runtime maps a stack of
-  its own, 8 MB with an inaccessible guard region below it, and moves `sp`
-  onto it. The depth then depends neither on `ulimit -s` nor on the kernel's
-  stack guard gap, which is 16 MB on 64 KB-page kernels. An overflow faults in
-  the guard (SIGSEGV on Linux, SIGBUS on macOS), and a handler on an
-  alternate stack checks the faulting address and reports the error. No frame
-  is larger than the guard. The kernel does not call a handler as Lisp
-  functions are called, so its entry is settled before the freeze. On macOS
-  the runtime also provides the trampoline through which the kernel calls
-  the handler.
+- Compiled code has no check on calls. At start-up it maps a stack of its own
+  for Lisp code, 8 MB with an inaccessible guard region of 1 MB below it. The
+  depth then depends neither on `ulimit -s` nor on the kernel's stack guard
+  gap. An overflow faults in the guard (SIGSEGV on Linux, SIGBUS on macOS), and
+  a handler checks the faulting address and reports the error. The handler runs
+  on `sp`, which stays on the stack that the system gave the process, so it
+  needs no alternate stack. It never returns: on macOS it is also the
+  trampoline through which the kernel calls a handler.
 - The interpreter counts its recursion depth, and its reader counts nesting,
   since portable C99 offers neither guard regions nor an alternate stack.
 
@@ -550,13 +546,21 @@ function, which can be passed around and called like any other. `set!` of it is
 an error, so compiled code can always emit a call by that name inline. The code
 generator also provides each primitive as a function, for the other uses.
 
-**Compile-only primitives.** Lisp-0 also defines `syscall` and raw memory
-access (read and write a word or a byte at an address, the address of an
-object, the stack pointer). The compiler emits them inline. They have no
+**Compile-only primitives**, which the compiler emits inline. They have no
 meaning under the interpreter, which does not know them: only the runtime uses
-them, and the interpreter never loads the runtime. Their set is frozen with
-the rest of Lisp-0, and only has to be enough for the duals, start-up and the
-stack overflow handler.
+them, and the interpreter never loads the runtime. Their set is frozen with the
+rest of Lisp-0. An address is a fixnum.
+
+- `(syscall number a b c d e f)` enters the system and gives what it returns,
+  or minus the error number.
+- `(load-word address)` and `(load-byte address)` read memory.
+- `(address-of x)` is the address of a heap object.
+- `(make-symbol name)` is a new symbol, which the runtime's `symbol` interns.
+- `(argument-count)` and `(argument-vector)` are what the process started with.
+
+Start-up, the heap, the error exits and the stack overflow handler are emitted
+as code by the compiler, so the runtime needs no way to write memory or to
+reach the stack pointer.
 
 ## Source files and who runs them
 
@@ -569,12 +573,12 @@ The compiler's source is in three parts.
   ELF writer. Loaded by the interpreter, compiled into lc1.
 - **The runtime**: Lisp-0 code that uses the compile-only primitives. The
   interpreter never loads it. The compiler reads it as data and compiles it
-  into every image. It has two kinds of functions:
-  - *the duals' bodies*: the Lisp-0 implementation, over syscalls, of each
-    system and symbol primitive of the table above. The interpreter implements
-    the same primitives in C, with the standard library;
-  - *runtime-internal functions*, which no Lisp-0 program calls by name and
-    which have no counterpart in C: start-up, heap setup and the error exits.
+  into every image, after the prelude. It holds the *duals' bodies*: the Lisp-0
+  implementation, over syscalls, of each system primitive and of `symbol`,
+  which the interpreter implements in C, with the standard library. It defines
+  each like any other global, so a program's definition of one is a second
+  definition. What has no counterpart in C (start-up, heap setup, the error
+  exits) is not in the runtime: the compiler emits it.
 
 **The duals are the one place where two implementations of the same function
 are written by hand**, so there are as few as possible and their contracts are
@@ -585,9 +589,8 @@ as narrow as possible:
   stderr. `arguments` returns the command-line arguments as a list of strings.
   `exit` ends the program with a status.
 - `symbol` returns the unique symbol with a given name, and `symbol-name` its
-  name. In compiled code the symbol table is a hash table over bytevectors,
-  hashed by the contents of the name and seeded at start-up from the symbols
-  in the image.
+  name. In compiled code the symbol table is a hash table over vectors, hashed
+  by the contents of the name. The compiler emits `symbol-name` inline.
 - A dual succeeds completely or fails with an error from the table. It never
   returns an error value, so a Lisp-0 program cannot observe a failure.
 - Their test is the self-compile: if the two sides differ, lc1 and lc2 differ.
@@ -782,8 +785,20 @@ SHA-256: a 32-bit rotation masks before it shifts left, since
 - **Lookup tables** (global slots, labels, constants) are open-addressing hash
   tables built in Lisp-0 over vectors and bytevectors, keyed by the contents of
   names.
-- **The shape of generated code and the calling convention are decided at
-  step 4**, once the assembler exists.
+- **No intermediate representation.** The generator walks the checked forms
+  and emits code as it goes. A value is left in `x0`.
+- **A stack of its own for Lisp code**, addressed by `x28`, with `x29` as the
+  frame pointer. `sp` is left to the system, so a push needs no 16-byte
+  alignment.
+- **Calls.** The caller pushes the function and the arguments. The callee pops
+  them, which lets a tail call replace its frame with one of another size.
+- **Closures** hold copies of the values they capture.
+- **Literals.** A string is a static object. A quoted list or symbol is built
+  just before the top-level form that holds it, by code, so the static data
+  holds no address and the executable runs wherever it is loaded.
+- **Inline primitives.** A call of a primitive by its name is emitted inline.
+  Its value as a function is, for `+`, `(fn (a b) (+ a b))`, compiled like any
+  other.
 
 ## Milestones
 

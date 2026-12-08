@@ -1,0 +1,33 @@
+# shellcheck shell=sh
+# The message of each error of Lisp-0, for the scripts that check them. To be sourced.
+
+# message_of STATUS
+message_of() {
+    case $1 in
+    10) echo 'non-ASCII byte' ;;
+    11) echo 'bad character' ;;
+    12) echo 'bad escape' ;;
+    13) echo 'unterminated string' ;;
+    14) echo 'bad integer' ;;
+    15) echo 'integer out of range' ;;
+    16) echo 'unbalanced form' ;;
+    17) echo 'malformed special form' ;;
+    18) echo 'reserved name' ;;
+    19) echo 'already defined' ;;
+    20) echo 'cannot set a primitive' ;;
+    30) echo 'unbound variable' ;;
+    31) echo 'not a function' ;;
+    32) echo 'wrong number of arguments' ;;
+    33) echo 'wrong type' ;;
+    34) echo 'index out of range' ;;
+    35) echo 'value out of range' ;;
+    36) echo 'division by zero' ;;
+    37) echo 'shift count out of range' ;;
+    38) echo 'stack overflow' ;;
+    39) echo 'out of memory' ;;
+    40) echo 'cannot read file' ;;
+    41) echo 'cannot write file' ;;
+    42) echo 'write failed' ;;
+    *) echo "no error $1" ;;
+    esac
+}
