@@ -299,6 +299,8 @@ fixnum is an error. In a string, `\n`, `\\` and `\"` are the only escapes.
 - `set!` applies only to global variables. Local variables (`fn` parameters
   and `let` bindings) are immutable.
 - The bindings of a `let` do not see each other.
+- Evaluating a reference to a global variable that has no definition yet is an
+  error. A function can therefore refer to one that is defined later.
 
 This keeps closure conversion a flat copy of captured values, with no
 assignment conversion and no letrec. Local recursive helpers are written as
@@ -309,6 +311,10 @@ which does not affect the bootstrap.
 **Fixed arity.** A function has a fixed number of parameters, and calling it
 with another number is an error. This also holds for primitives: `+` takes
 two operands.
+
+**Evaluation order.** The order in which the operator and the operands of a
+call are evaluated is unspecified. The compiler source never depends on it:
+where order matters, it is written with `do` or nested `let`s.
 
 **Proper tail calls.** Lisp-0 has no loop construct, so every loop is
 recursion, and proper tail calls are part of the language.
