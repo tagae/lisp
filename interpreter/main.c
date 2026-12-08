@@ -4,8 +4,7 @@
  *
  * Strict C99, standard library only, no compiler extensions.
  *
- * A stub for now: the definition of Lisp-0 has to be finished first (its names, its table of
- * errors).
+ * A stub for now.
  */
 
 #include <stdio.h>

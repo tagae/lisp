@@ -217,7 +217,27 @@ the code generator.
 `cond` are implicit `do`s. `if` may leave out its else branch, which is then
 `nil`. `(and)` is `t`. `(do)`, `(or)`, `(cond)` and a `cond` of which no clause
 matches are `nil`. `def` and `set!` return `nil`. The names of the special
-forms are reserved: they cannot name a global, a parameter or a `let` binding.
+forms are reserved, and so is `t`: they cannot name a global, a parameter or a
+`let` binding.
+
+Their shapes, where `...` is any number of expressions and `else` is optional:
+
+```
+(quote datum)    'datum
+(if test then else)
+(fn (name ...) body ...)
+(def name value)
+(set! name value)
+(do expression ...)
+(let ((name value) ...) body ...)
+(cond (test body ...) ...)
+(and expression ...)
+(or expression ...)
+```
+
+An empty body gives `nil`. A name repeated among the parameters of a `fn` or
+the bindings of a `let` makes the form malformed. A last `cond` clause whose
+test is `t` catches what the others do not.
 
 **Data**: pairs, interned symbols, fixnums, strings, bytevectors, functions
 and `nil`.
@@ -241,8 +261,8 @@ and `nil`.
 **Names** follow one rule: Clojure's short form where it has a good one (`fn`,
 `def`, `do`, `let`), whole English words otherwise (`first` and `rest`, not
 `car` and `cdr`), `?` at the end of a predicate and `!` at the end of a
-mutator. The names in this document are those the rule gives. They are
-confirmed one by one in step 0 of [Milestones](#milestones).
+mutator. The names of the special forms and primitives in this document are
+confirmed.
 
 ### Semantic rules
 
@@ -373,6 +393,47 @@ locations. A failing program therefore behaves identically on both sides, and
 the differential corpus compares failures as well as successes. Errors with
 more detail belong to the later languages.
 
+The message is written as the line `error: <message>`. **Program errors** are
+wrong in the source itself:
+
+| Status | Message                  | When                                              |
+|--------|--------------------------|---------------------------------------------------|
+| 10     | `non-ASCII byte`         | a byte above 127, in the source or an argument    |
+| 11     | `bad character`          | a disallowed control character or punctuation     |
+| 12     | `bad escape`             | an escape other than `\n`, `\\` and `\"`          |
+| 13     | `unterminated string`    | the file ends inside a string                     |
+| 14     | `bad integer`            | a word that starts like an integer but is not one |
+| 15     | `integer out of range`   | a literal that does not fit a fixnum              |
+| 16     | `unbalanced form`        | an unclosed list, a stray `)`, a lone `'`         |
+| 17     | `malformed special form` | wrong shape, inner `def`, `set!` of a local       |
+| 18     | `reserved name`          | `t` or a special form's name used as a variable   |
+| 19     | `already defined`        | `def` of a defined name                           |
+| 20     | `cannot set a primitive` | `set!` of a primitive                             |
+
+The compiler rejects them before anything runs, while the interpreter meets
+most of them only when it evaluates the faulty code. The two sides are
+therefore only bound to agree when that code would run, before the program has
+produced any output, which is what the differential corpus tests. This spares
+the interpreter a checking pass.
+
+**Run-time errors:**
+
+| Status | Message                     | When                                    |
+|--------|-----------------------------|-----------------------------------------|
+| 30     | `unbound variable`          | reading or setting an undefined global  |
+| 31     | `not a function`            | calling anything else                   |
+| 32     | `wrong number of arguments` | an arity mismatch                       |
+| 33     | `wrong type`                | an operand of the wrong type            |
+| 34     | `index out of range`        | an index outside a string or bytevector |
+| 35     | `value out of range`        | a number that a primitive cannot accept |
+| 36     | `division by zero`          | `quotient` or `remainder` by zero       |
+| 37     | `shift count out of range`  | a shift count outside 0–63              |
+| 38     | `stack overflow`            | recursion too deep                      |
+| 39     | `out of memory`             | the heap is exhausted                   |
+| 40     | `cannot read file`          | `read-file` fails                       |
+| 41     | `cannot write file`         | `write-file` fails                      |
+| 42     | `write failed`              | `write` fails                           |
+
 **Stack overflow** is one of these errors, but also a resource limit: the depth
 at which it happens is not defined and differs between the two sides. The
 differential corpus checks that unbounded recursion fails, never where. Each
@@ -404,6 +465,23 @@ About thirty, and each exists because it cannot be written in Lisp-0:
 The last two groups are the **duals** (see below). Everything else that the
 compiler uses (list functions, string comparison, number parsing and printing,
 hash tables, formatted output) is Lisp-0 code in the prelude.
+
+**Parameters.** `b` is a bytevector, `s` a string, `i` an index and `n` a
+fixnum:
+
+- `(bytes n)` is a new bytevector of `n` zero bytes. `(bytes-get b i)` and
+  `(bytes-set! b i n)`, with `n` in 0–255, read and write one byte.
+- `(bytes->string b n)` is the string of the first `n` bytes of `b`, each in
+  0–127. `(string-byte s i)` reads one byte of a string.
+- `(symbol s)` is the symbol named `s`.
+- `(read-file s)` returns a bytevector. `(write-file s b)` and
+  `(write stream b)`, with `stream` 1 for stdout or 2 for stderr, take a whole
+  bytevector.
+- `(arguments)` lists the strings after `--`, and a byte above 127 in one of
+  them is an error. `(exit n)` takes `n` in 0–255.
+- `shift-right` keeps the sign.
+
+`bytes-set!`, `write` and `write-file` return `nil`.
 
 **Primitives are values.** The name of a primitive is a global whose value is a
 function, which can be passed around and called like any other. `set!` of it is
@@ -498,7 +576,8 @@ the runtime's tags, header words and object layouts (see
 whole classes of divergence: `identical?` is a word comparison, fixnums wrap
 at 61 bits because they are tagged words, and the interpreter doubles as the
 reference for the heap layout that the compiled runtime can be checked
-against.
+against. The sharing covers data: pairs, strings and bytevectors. Functions
+and the insides of symbols may differ, which no program can observe.
 
 **Structure.**
 
@@ -570,12 +649,18 @@ arm64 macOS runner.
 
 Committed before any code generation:
 
-- **Tagged values**, with fixnums at tag zero, so arithmetic is a bare machine
-  operation. `nil` is an immediate word. Shared identically by the interpreter
-  and the runtime.
-- **A header word on every heap object**, carrying type and size. It is unused
-  until the collector exists, which is exactly why it must be there from the
-  start: a heap you can't walk is a heap no GC can work on.
+- **Tagged values**, shared identically by the interpreter and the runtime.
+  The low 3 bits of a word are its tag: 0 for a fixnum, so arithmetic is a
+  bare machine operation, 1 for a pointer to a heap object, and 2 for `nil`,
+  which is the word 2. A single pointer tag leaves the type to the header.
+- **A header word on every heap object**: the type code in the low 8 bits and
+  the length in the 56 above. The length counts the fields of a pair, and the
+  bytes of a string or a bytevector. The collector will need it to walk the
+  heap, so it is there from the start.
+- **Layouts.** A pair is its header, `first` and `rest`. A string or a
+  bytevector is its header and its bytes, padded with zeros to 8 bytes. The
+  type codes are 1 for a pair, 2 for a symbol, 3 for a string, 4 for a
+  bytevector and 5 for a function.
 - **A contiguous bump-allocated heap**: reserve a large region up front with
   lazy commit (`mmap` with `MAP_NORESERVE`, since a reservation larger than RAM
   plus swap is otherwise refused under the default overcommit mode).
@@ -615,6 +700,14 @@ callee-saved registers before scanning. Both are runtime-only.
 The collector is a runtime-internal function, written in Lisp-0 with the
 compile-only primitives. It must not allocate while it runs, so the definition
 of Lisp-0 states which constructs are guaranteed not to allocate.
+In compiled code these never do:
+
+- the special forms, except a `fn` that captures variables, and calls;
+- arithmetic, comparison and bit operations, predicates and `identical?`;
+- `first`, `rest`, indexing, lengths, `bytes-set!` and `symbol-name`;
+- the compile-only primitives.
+
+Everything else may allocate.
 
 ### Room reserved for later generations
 

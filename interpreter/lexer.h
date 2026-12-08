@@ -2,8 +2,8 @@
  * The lexer turns Lisp-0 source into tokens.
  *
  * It allocates nothing: the source is a read-only buffer, and tokens point into it. It does not
- * exit on an error but returns an error token, because the table of errors (their messages and exit
- * statuses) is still to be written, and will map these.
+ * exit on an error but returns an error token, and leaves the message and the exit status to its
+ * caller.
  *
  * The syntax:
  *
