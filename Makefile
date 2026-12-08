@@ -10,9 +10,9 @@
 # stay within reach of a C compiler far smaller than gcc.
 COMPILERS ?= gcc tcc
 
-# Strict C99 with no extensions. The flags only reject what the interpreter must not use: nothing in
-# it relies on them.
-CFLAGS ?= -std=c99 -pedantic -Wall -Wextra -Werror
+# Strict C99 with no extensions. Beyond optimizing, since the compiler runs under the interpreter,
+# the flags only reject what the interpreter must not use: nothing in it relies on them.
+CFLAGS ?= -std=c99 -pedantic -Wall -Wextra -Werror -O2
 
 interpreter_sources := $(wildcard interpreter/*.c)
 interpreter_headers := $(wildcard interpreter/*.h)
