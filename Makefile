@@ -1,11 +1,7 @@
 .PHONY: \
 	interpreter \
 	test \
-	clean \
-	docker-interpreter \
-	docker-test \
-	docker-dev \
-	docker-clean
+	clean
 
 .DEFAULT_GOAL := test
 
@@ -40,20 +36,3 @@ test: interpreter $(lexer_checks)
 
 clean:
 	rm -rf build/
-
-#---===[ Docker ]===---
-
-# Environment variables picked up automatically by Docker Compose.
-.env:
-	@echo HOST_UID=$$(id -u) >> $@
-	@echo HOST_GID=$$(id -g) >> $@
-
-docker-interpreter docker-test: docker-%: .env
-	docker compose run --build --rm dev make $*
-
-docker-dev: .env
-	docker compose run --build --rm dev bash
-
-docker-clean: clean
-	docker compose down --rmi local --remove-orphans
-	rm -f .env

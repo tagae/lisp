@@ -21,8 +21,7 @@ defaults:
   run:
     shell: bash
 
-# The checks run in two ways, as on a developer's machine: on an arm64 Linux host, and in the dev
-# container.
+# The checks run on an arm64 Linux host, as on a developer's machine.
 jobs:
   test:
     runs-on: ubuntu-24.04-arm
@@ -35,13 +34,3 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends tcc
       - name: Test
         run: make test
-
-  docker-test:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Test
-        run: make docker-test
