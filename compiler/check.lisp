@@ -1,11 +1,11 @@
 ; What the compiler rejects in a program before it generates anything: special forms of the wrong
-; shape, reserved names used as variables, second definitions and assignments to primitives. What
-; passes is well formed, which the code generator relies on.
+; shape, reserved names used as variables and second definitions. What passes is well formed, which
+; the code generator relies on.
 ;
-; The names of the special forms and of the compile-only primitives, `t` and `nil` are reserved. A
-; `def` is a top-level form and nothing else. A `set!` is of a global.
+; The names of the special forms and of the compile-only primitives, `set!`, `t` and `nil` are
+; reserved. A `def` is a top-level form and nothing else.
 
-(def special-forms '(quote if fn def set! do let cond and or))
+(def special-forms '(quote if fn def do let cond and or))
 
 ; The primitives that the code generator emits inline, each with its number of operands.
 (def inline-primitives
@@ -34,16 +34,13 @@
           ((identical? name (first (first entries))) (first entries))
           (t (entry-of name (rest entries))))))
 
+; `set!` has no meaning in Lisp-0, and is kept for the later languages.
 (def reserved?
   (fn (name)
     (or (member? name special-forms)
         (entry-of name compile-only-primitives)
+        (identical? name 'set!)
         (identical? name 't))))
-
-(def primitive?
-  (fn (name)
-    (or (entry-of name inline-primitives)
-        (member? name runtime-primitives))))
 
 (def malformed (fn () (compile-error 17 "malformed special form")))
 (def reserved-name (fn () (compile-error 18 "reserved name")))
@@ -84,14 +81,6 @@
         (check-list (first operands))
         (check-parameters (first operands) nil)
         (check-all (rest operands) (append (first operands) locals)))))
-
-(def check-assignment
-  (fn (operands locals)
-    (do (check-count operands 2 2)
-        (check-name (first operands))
-        (if (member? (first operands) locals) (malformed))
-        (if (primitive? (first operands)) (compile-error 20 "cannot set a primitive"))
-        (check-expression (second operands) locals))))
 
 ; The names of the bindings, whose values are checked on the way, in the order of the source.
 (def check-bindings
@@ -138,7 +127,6 @@
                  (check-all operands locals)))
             ((identical? head 'fn) (check-function operands locals))
             ((identical? head 'def) (malformed))
-            ((identical? head 'set!) (check-assignment operands locals))
             ((or (identical? head 'do) (identical? head 'and) (identical? head 'or))
              (check-all operands locals))
             ((identical? head 'let) (check-let operands locals))

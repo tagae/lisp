@@ -7,20 +7,23 @@
 ; overflow. The heap is 4 GB of addresses that cost nothing until they are used, made usable 16 MB
 ; at a time as allocation reaches them. Nothing is freed.
 
-(def target-system nil) ; `macos` or `linux`.
+(def target-system (vector 1)) ; A cell: `macos` or `linux`.
 
-(def argument-count-slot nil)
-(def argument-vector-slot nil)
-(def guard-slot nil)    ; The start of the memory below the stack.
-(def heap-end-slot nil)
-(def action-slot nil)   ; What `sigaction` is given.
-(def fault-handler nil)
+(def argument-count-slot (data-slot! 0))
+(def argument-vector-slot (data-slot! 0))
+(def guard-slot (data-slot! 0))    ; The start of the memory below the stack.
+(def heap-end-slot (data-slot! 0))
+(def action-slot (data-slot! 0))   ; What `sigaction` is given: four words.
+(data-slot! 0)
+(data-slot! 0)
+(data-slot! 0)
+(def fault-handler (label))
 
 (def stack-size 0x800000)
 (def guard-size 0x100000)
 (def heap-size 0x100000000)
 
-(def macos? (fn () (identical? target-system 'macos)))
+(def macos? (fn () (identical? (vector-get target-system 0) 'macos)))
 (def per-system (fn (macos linux) (if (macos?) macos linux)))
 
 ; The system calls. Their numbers differ, and how the system is entered.
@@ -195,6 +198,7 @@
     (if messages
         (do (vector-set! error-labels (first (first messages)) (label))
             (make-error-labels! (rest messages))))))
+(make-error-labels! error-messages)
 
 ; Each error loads its message, its length and its status, and goes to the code that writes the one
 ; and exits with the other.
@@ -246,24 +250,4 @@
           (emit-die! die)
           (emit-fault-handler!)))))
 
-; A new assembly, with what the generator and the routines share.
-(def begin-program!
-  (fn (target)
-    (do (set! target-system target)
-        (set! asm (assembly))
-        (set! global-slots (table))
-        (set! pending nil)
-        (set! literals nil)
-        (set! error-labels (vector 71))
-        (make-error-labels! error-messages)
-        (set! allocate-routine (label))
-        (set! fault-handler (label))
-        (set! truth-slot (data-slot! 0))
-        (set! argument-count-slot (data-slot! 0))
-        (set! argument-vector-slot (data-slot! 0))
-        (set! guard-slot (data-slot! 0))
-        (set! heap-end-slot (data-slot! 0))
-        (set! action-slot (data-slot! 0))
-        (data-slot! 0)
-        (data-slot! 0)
-        (data-slot! 0))))
+(def begin-program! (fn (target) (vector-set! target-system 0 target)))

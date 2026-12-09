@@ -244,13 +244,14 @@ It contains only what the compiler cannot reasonably do without, because
 every form and primitive is implemented twice: in C in the interpreter, and in
 the code generator.
 
-**Special forms**, all hardcoded: `quote`, `if`, `fn`, `def`, `set!`, `do`,
-`let`, `cond`, `and`, `or`. The bodies of `fn` and `let` and the clauses of
-`cond` are implicit `do`s. `if` may leave out its else branch, which is then
-`nil`. `(and)` is `t`. `(do)`, `(or)`, `(cond)` and a `cond` of which no clause
-matches are `nil`. `def` and `set!` return `nil`. The names of the special
-forms and of the [compile-only primitives](#primitives) are reserved, and so
-are `t` and `nil`: they cannot name a global, a parameter or a `let` binding.
+**Special forms**, all hardcoded: `quote`, `if`, `fn`, `def`, `do`, `let`,
+`cond`, `and`, `or`. The bodies of `fn` and `let` and the clauses of `cond`
+are implicit `do`s. `if` may leave out its else branch, which is then `nil`.
+`(and)` is `t`. `(do)`, `(or)`, `(cond)` and a `cond` of which no clause
+matches are `nil`. `def` returns `nil`. The names of the special forms and of
+the [compile-only primitives](#primitives) are reserved, and so are `set!`,
+which has no meaning in Lisp-0 and is kept for the later languages, `t` and
+`nil`: they cannot name a global, a parameter or a `let` binding.
 
 Their shapes, where `...` is any number of expressions and `else` is optional:
 
@@ -259,7 +260,6 @@ Their shapes, where `...` is any number of expressions and `else` is optional:
 (if test then else)
 (fn (name ...) body ...)
 (def name value)
-(set! name value)
 (do expression ...)
 (let ((name value) ...) body ...)
 (cond (test body ...) ...)
@@ -276,7 +276,7 @@ functions and `nil`.
 
 **Left out**, and why:
 
-- *Macros.* Hardcoding ten special forms in both implementations costs less
+- *Macros.* Hardcoding nine special forms in both implementations costs less
   than a macro expander, and the compiled compiler never has to run a
   transformer at compile time, so compile-time eval drops off the critical
   path.
@@ -284,6 +284,9 @@ functions and `nil`.
   special form on both sides. The compiler builds lists with `pair`.
 - *Booleans and a separate empty list.* See [Truthiness](#semantic-rules).
 - *A character type, and anything outside ASCII.*
+- *Assignment.* `set!` would be one more special form, with an error of its
+  own for a primitive that it targets, for the compiler's state alone, which
+  vectors of one element hold as well.
 - *Rest parameters and `apply`.*
 - *Structural equality.*
 - *Type tests for strings, bytevectors and vectors.* The compiler never needs
@@ -315,13 +318,15 @@ they are an error.
 **Immutable data.** Pairs, strings and symbols are immutable: there is no
 `set-first!` and no `string-set!`. A string of a length not known in advance
 is accumulated in a bytevector and converted once, by `bytes->string`.
-Mutation exists only in three explicit places:
+Mutation exists only in two explicit places:
 
 - bytevectors, which are mutable buffers of bytes (the assembler writes into
   one and patches fixups in it);
 - vectors, which are mutable buffers of values (the compiler's tables are
-  built on them and on bytevectors);
-- global variables, through `set!`.
+  built on them and on bytevectors, and its state is in vectors of one
+  element).
+
+Variables never change: a global keeps the value of its `def`.
 
 **Strings.** A string is an immutable sequence of bytes, each in 0–127.
 Indexing gives a fixnum. Lisp-0 source is ASCII: both readers reject any byte
@@ -352,22 +357,20 @@ that starts like an integer, with an optional sign and then a digit, must be
 one: `1+` and `1.5` are errors, not symbols. A literal that does not fit a
 fixnum is an error. In a string, `\n`, `\\` and `\"` are the only escapes.
 
-**Definitions and assignment.**
+**Definitions.**
 
 - `def` appears only at top level. There is no internal `def`.
 - Evaluating a reference to a global variable that has no definition yet is an
   error. A function can therefore refer to one that is defined later.
 - `def` of a name that is already defined, a primitive's included, is an
-  error, and so is `set!` of a name that is not defined. The runtime's
-  definitions of the [duals](#source-files-and-who-runs-them) are not
-  redefinitions: in compiled code a dual has no other definition.
-- `set!` applies only to global variables. Local variables (`fn` parameters
-  and `let` bindings) are immutable.
+  error. The runtime's definitions of the
+  [duals](#source-files-and-who-runs-them) are not redefinitions: in compiled
+  code a dual has no other definition.
 - The bindings of a `let` do not see each other.
 
 This keeps closure conversion a flat copy of captured values, with no
 assignment conversion and no letrec. Local recursive helpers are written as
-top-level definitions. The middle language lifts this restriction by adding
+top-level definitions. The middle language adds local mutation, with
 assignment conversion (boxing variables that are both captured and assigned),
 which does not affect the bootstrap.
 
@@ -377,9 +380,8 @@ two operands.
 
 **Evaluation order is left to right.** A call evaluates its operator, then
 its operands, then checks that the operator is a function and the number of
-arguments. A `let` evaluates its bindings in order, then its body. A `set!`
-evaluates its value, then checks that the global is defined. A primitive checks
-its operands from left to right, the type of each before its range. A form that
+arguments. A `let` evaluates its bindings in order, then its body. A primitive
+checks its operands from left to right, the type of each before its range. A form that
 could fail in two ways therefore fails the same way on both sides.
 
 **Proper tail calls.** Lisp-0 has no loop construct, so every loop is
@@ -453,15 +455,14 @@ wrong in the source itself:
 | 14     | `bad integer`            | a word that starts like an integer but is not one |
 | 15     | `integer out of range`   | a literal that does not fit a fixnum              |
 | 16     | `unbalanced form`        | an unclosed list, a stray `)`, a lone `'`         |
-| 17     | `malformed special form` | wrong shape, inner `def`, `set!` of a local       |
+| 17     | `malformed special form` | wrong shape, inner `def`                          |
 | 18     | `reserved name`          | a reserved name used as a variable                |
 | 19     | `already defined`        | `def` of a defined name                           |
-| 20     | `cannot set a primitive` | `set!` of a primitive                             |
 
 The compiler rejects all of them before anything runs. **The interpreter
 checks only what reading and taking a form apart reveal**: errors 10 to 16,
 and a special form with a part missing, one too many, or something else where a
-name or a list belongs. The rest of 17, and 18 to 20, need code of their own,
+name or a list belongs. The rest of 17, and 18 and 19, need code of their own,
 and the interpreter leaves them out: under the interpreter a program that makes
 one of them is undefined. The bootstrap never runs one, because stage 1
 compiles everything that the interpreter runs, and the compiler rejects it
@@ -471,7 +472,7 @@ there. The differential corpus therefore tests these errors against lc1 alone.
 
 | Status | Message                     | When                                    |
 |--------|-----------------------------|-----------------------------------------|
-| 30     | `unbound variable`          | reading or setting an undefined global  |
+| 30     | `unbound variable`          | reading an undefined global             |
 | 31     | `not a function`            | calling anything else                   |
 | 32     | `wrong number of arguments` | an arity mismatch                       |
 | 33     | `wrong type`                | an operand of the wrong type            |
@@ -546,8 +547,8 @@ index, `n` a fixnum and `x` any value:
 `bytes-set!`, `vector-set!`, `write` and `write-file` return `nil`.
 
 **Primitives are values.** The name of a primitive is a global whose value is a
-function, which can be passed around and called like any other. `set!` of it is
-an error, so compiled code can always emit a call by that name inline. The code
+function, which can be passed around and called like any other. It cannot be
+defined again, so compiled code can always emit a call by that name inline. The code
 generator also provides each primitive as a function, for the other uses.
 
 **Compile-only primitives**, which the compiler emits inline. They have no
@@ -645,7 +646,7 @@ in compiled code, never here, however little C they would take.
   frames each time. If stage 1 is too slow, the compiler's source changes.
 - **A reader for Lisp-0 only**: parentheses, `'`, symbols, integers, strings
   and comments.
-- **Ten special forms and about thirty-five primitives**, of fixed arity.
+- **Nine special forms and about thirty-five primitives**, of fixed arity.
 - **Nothing that Lisp-0 code can do.** No list library, no string comparison,
   no hash tables: these are in the prelude.
 - **Two check modes**, chosen by environment variables: one stops on fixnum

@@ -20,8 +20,6 @@
 
 (def x 'global)
 (expect "let" (identical? (let ((x 1) (y x)) y) 'global))
-(set! x 'changed)
-(expect "set\n" (identical? x 'changed))
 
 (def adder (fn (a) (fn (b) (+ a b))))
 (expect "closure\n" (identical? ((adder 1) 2) 3))

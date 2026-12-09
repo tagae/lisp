@@ -29,13 +29,15 @@
 ; A function is a header of type 5 whose length is the number of captured values, the address of its
 ; code, and the captured values, which are copies: local variables never change.
 
-(def asm nil)           ; The assembly being filled.
-(def global-slots nil)  ; A table from names to the labels of the globals in the data.
-(def pending nil)       ; The functions whose code is still to be generated.
-(def literals nil)      ; The quoted literals of the program, each with its slot.
-(def error-labels nil)  ; A vector from exit statuses to the code that reports the error.
-(def allocate-routine nil)
-(def truth-slot nil)    ; Holds the symbol `t`.
+; A compiler run compiles one program. What the code generator keeps is made as it is loaded, and
+; what changes as it goes is held in cells: vectors of one element.
+
+(def asm (assembly))           ; The assembly being filled.
+(def global-slots (table))     ; A table from names to the labels of the globals in the data.
+(def pending (vector 1))       ; The functions whose code is still to be generated.
+(def literals (vector 1))      ; The quoted literals of the program, each with its slot.
+(def error-labels (vector 71)) ; A vector from exit statuses to the code that reports the error.
+(def allocate-routine (label))
 
 ; Data. What is in the data holds no address: the executable can be loaded anywhere.
 
@@ -58,6 +60,8 @@
           (buffer-add-string! (assembly-data asm) string)
           (align! (assembly-data asm) 8)
           place))))
+
+(def truth-slot (data-slot! 0)) ; Holds the symbol `t`.
 
 ; A global without a definition holds the word 4, which is no value.
 (def global-slot
@@ -305,7 +309,6 @@
             ((identical? head 'if) (generate-if (rest form) environment depth tail))
             ((identical? head 'fn) (do (generate-closure form environment depth) (done! tail)))
             ((identical? head 'def) (generate-definition (rest form) environment depth tail))
-            ((identical? head 'set!) (generate-assignment (rest form) environment depth tail))
             ((identical? head 'do) (generate-body (rest form) environment depth tail))
             ((identical? head 'let) (generate-let (rest form) environment depth tail))
             ((identical? head 'cond) (generate-cond (rest form) environment depth tail))
@@ -338,7 +341,7 @@
   (fn (form)
     (let ((datum (second form)))
       (if (or (pair? datum) (symbol? datum))
-          (load-slot! 0 (slot-of-literal form literals))
+          (load-slot! 0 (slot-of-literal form (vector-get literals 0)))
           (generate-constant! datum)))))
 
 (def generate-if
@@ -439,17 +442,6 @@
         (nil! 0)
         (done! tail))))
 
-(def generate-assignment
-  (fn (operands environment depth tail)
-    (do (generate (second operands) environment depth nil)
-        (address! asm 9 (global-slot (first operands)))
-        (load! asm 10 9 0)
-        (compare-immediate! asm 10 4)
-        (fail-unless! condition-not-equal 30)
-        (store! asm 0 9 0)
-        (nil! 0)
-        (done! tail))))
-
 ; Functions.
 
 (def load-captures!
@@ -479,7 +471,7 @@
             (vector-set! function 1 parameters)
             (vector-set! function 2 body)
             (vector-set! function 3 captured)
-            (set! pending (pair function pending))
+            (vector-set! pending 0 (pair function (vector-get pending 0)))
             (load-captures! captured environment)
             (raw! 0 (+ 16 (* 8 (length captured))))
             (allocate!)
@@ -530,9 +522,9 @@
 ; Generates the functions that are waiting, and those that they make wait.
 (def generate-pending
   (fn ()
-    (if pending
-        (let ((function (first pending)))
-          (do (set! pending (rest pending))
+    (if (vector-get pending 0)
+        (let ((function (first (vector-get pending 0))))
+          (do (vector-set! pending 0 (rest (vector-get pending 0)))
               (generate-function function)
               (generate-pending))))))
 
@@ -616,7 +608,7 @@
             (do (build-datum datum)
                 (address! asm 9 slot)
                 (store! asm 0 9 0)
-                (set! literals (pair (pair form slot) literals))))))))
+                (vector-set! literals 0 (pair (pair form slot) (vector-get literals 0)))))))))
 
 (def build-literals
   (fn (x)

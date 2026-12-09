@@ -89,6 +89,13 @@ static value test_note(const value *x)
     return x[0];
 }
 
+static value test_forget_notes(const value *x)
+{
+    (void)x;
+    symbol_set_global(intern((const unsigned char *)"notes", 5), NIL);
+    return NIL;
+}
+
 static void set_up(void)
 {
     eval_init();
@@ -100,6 +107,7 @@ static void set_up(void)
     define_primitive("down", 1, test_down);
     define_primitive("emit", 1, test_emit);
     define_primitive("note", 1, test_note);
+    define_primitive("forget-notes", 0, test_forget_notes);
 }
 
 static value run(const char *source)
@@ -176,8 +184,6 @@ static void check_variables(void)
 {
     CHECK_EVAL("(def x 1)", "()");
     CHECK_EVAL("x", "1");
-    CHECK_EVAL("(set! x 2)", "()");
-    CHECK_EVAL("x", "2");
     /* A function can refer to a global that is defined later. */
     CHECK_EVAL("(def f (fn () later)) (def later 3) (f)", "3");
 
@@ -220,11 +226,11 @@ static void check_order(void)
 {
     CHECK_EVAL("(def notes nil)", "()");
     CHECK_EVAL("((do (note 'f) pair) (note 1) (note 2)) notes", "(2 1 f)");
-    CHECK_EVAL("(set! notes nil) (do (note 1) (note 2)) notes", "(2 1)");
-    CHECK_EVAL("(set! notes nil) (let ((a (note 1)) (b (note 2))) (note 3)) notes", "(3 2 1)");
-    CHECK_EVAL("(set! notes nil) (and (note 1) (note nil) (note 3)) notes", "(() 1)");
-    CHECK_EVAL("(set! notes nil) (or (note nil) (note 2) (note 3)) notes", "(2 ())");
-    CHECK_EVAL("(set! notes nil) (cond ((note nil) (note 1)) ((note 2) (note 3))) notes",
+    CHECK_EVAL("(forget-notes) (do (note 1) (note 2)) notes", "(2 1)");
+    CHECK_EVAL("(forget-notes) (let ((a (note 1)) (b (note 2))) (note 3)) notes", "(3 2 1)");
+    CHECK_EVAL("(forget-notes) (and (note 1) (note nil) (note 3)) notes", "(() 1)");
+    CHECK_EVAL("(forget-notes) (or (note nil) (note 2) (note 3)) notes", "(2 ())");
+    CHECK_EVAL("(forget-notes) (cond ((note nil) (note 1)) ((note 2) (note 3))) notes",
                "(3 2 ())");
 }
 

@@ -30,8 +30,6 @@
 17 (def x)
 17 (def x 1 2)
 17 (def 1 2)
-17 (set! x)
-17 (set! 1 2)
 17 (let)
 17 (let a 1)
 17 (let (a) 1)
@@ -42,7 +40,6 @@
 17 (cond ())
 30 x
 30 (f)
-30 (set! x 1)
 30 (def f (fn () x)) (f)
 30 (x (print "no"))
 31 (1)

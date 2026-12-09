@@ -3,9 +3,9 @@
  * compiled code, so that a failing program behaves identically on both sides. An error writes the
  * line `error: <message>` to stderr and exits: there is no recovery.
  *
- * Statuses below 30 are errors in the source itself, the others happen at run time. 18 to 20 (a
- * reserved name used as a variable, a second definition, a `set!` of a primitive) are missing: the
- * compiler checks for them, and the interpreter does not.
+ * Statuses below 30 are errors in the source itself, the others happen at run time. 18 and 19 (a
+ * reserved name used as a variable, a second definition) are missing: the compiler checks for them,
+ * and the interpreter does not.
  */
 
 #ifndef ERROR_H

@@ -12,7 +12,7 @@ public final class LispSyntax {
     private static final long FIXNUM_MAX = (1L << 60) - 1;
 
     public static final Set<String> SPECIAL_FORMS =
-            Set.of("quote", "if", "fn", "def", "set!", "do", "let", "cond", "and", "or");
+            Set.of("quote", "if", "fn", "def", "do", "let", "cond", "and", "or");
 
     /** The primitives of the interpreter, and the compile-only ones that only the runtime uses. */
     public static final Set<String> PRIMITIVES = Set.of(

@@ -27,7 +27,7 @@
 ;; `compile-only-primitives'.
 
 (defconst lisp0-special-forms
-  '("quote" "if" "fn" "def" "set!" "do" "let" "cond" "and" "or")
+  '("quote" "if" "fn" "def" "do" "let" "cond" "and" "or")
   "The special forms of Lisp-0.")
 
 (defconst lisp0-primitives

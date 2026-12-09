@@ -23,10 +23,10 @@
 #define FRAME_WORDS (((size_t)3) << 18)
 
 /* The special forms, and then the call, which is what a list is otherwise. */
-enum form { QUOTE, IF, FN, DEF, SET, DO, LET, COND, AND, OR, CALL };
+enum form { QUOTE, IF, FN, DEF, DO, LET, COND, AND, OR, CALL };
 
-static const char *const special_names[CALL] = {"quote", "if", "fn",   "def", "set!",
-                                                         "do",    "let", "cond", "and", "or"};
+static const char *const special_names[CALL] = {"quote", "if",   "fn",  "def", "do",
+                                                "let",   "cond", "and", "or"};
 
 static value specials[CALL];
 static value truth; /* The symbol `t`. */
@@ -229,20 +229,14 @@ static value make_closure(value operands, value environment)
     return closure;
 }
 
-/* `def` and `set!`. */
-static void assign(struct step *step, value operands, int must_be_defined)
+static void define(struct step *step, value operands)
 {
     value name;
-    value x;
 
     check_parts(operands, 2, 2);
     name = pair_first(operands);
     check_name(name);
-    x = eval(second(operands), step->environment, step->capturing);
-    if (must_be_defined && symbol_global(name) == UNBOUND) {
-        fail(ERROR_UNBOUND_VARIABLE);
-    }
-    symbol_set_global(name, x);
+    symbol_set_global(name, eval(second(operands), step->environment, step->capturing));
     finish(step, NIL);
 }
 
@@ -403,10 +397,7 @@ static void enter_list(struct step *step)
         finish(step, make_closure(operands, step->environment));
         break;
     case DEF:
-        assign(step, operands, 0);
-        break;
-    case SET:
-        assign(step, operands, 1);
+        define(step, operands);
         break;
     case DO:
         enter_body(step, operands);

@@ -81,7 +81,7 @@ END
     expect 38 'stack overflow' nest-quotes 10001
 
     program=$build/check-eval
-    for source in 'x' '(f)' '(set! x 1)' '(def f (fn () x)) (f)'; do
+    for source in 'x' '(f)' '(def f (fn () x)) (f)'; do
         expect 30 'unbound variable' run "$source"
     done
     for source in '(1)' '("f")' "('pair 1 2)" '(nil)'; do
@@ -91,26 +91,24 @@ END
         expect 32 'wrong number of arguments' run "$source"
     done
     for source in '(quote)' '(quote a b)' '(if)' '(if t)' '(if t 1 2 3)' '(fn)' '(fn a a)' \
-        '(fn (1) 1)' '(def)' '(def x)' '(def x 1 2)' '(def 1 2)' '(set! x)' '(set! 1 2)' '(let)' \
+        '(fn (1) 1)' '(def)' '(def x)' '(def x 1 2)' '(def 1 2)' '(let)' \
         '(let a 1)' '(let (a) 1)' '(let ((a)) 1)' '(let ((a 1 2)) 1)' '(let ((1 2)) 1)' \
         '(cond a)' '(cond ())'; do
         expect 17 'malformed special form' run "$source"
     done
 
     # What is evaluated before the error: the operator and the operands of a call before the checks
-    # on it, and the value of a `set!` before the check on its name.
+    # on it.
     expect 31 "1
 2
 error: not a function" run "((emit 1) (emit 2))"
     expect 32 "1
 error: wrong number of arguments" run "(pair (emit 1))"
-    expect 30 "1
-error: unbound variable" run "(set! x (emit 1))"
     expect 30 "error: unbound variable" run "(x (emit 1))"
 
     # Recursion without end, through each place that recurses.
     for body in '(do (f) 1)' '(pair 1 (f))' '((f))' '(if (f) 1)' '(cond ((f) 1))' '(and (f) 1)' \
-        '(or (f) 1)' '(let ((a (f))) a)' '(def x (f))' '(set! f (f))' \
+        '(or (f) 1)' '(let ((a (f))) a)' '(def x (f))' \
         '(let ((a 1) (b 2)) (cond (t (and t (or nil (do (pair a (f))))) b)))'; do
         expect 38 'stack overflow' run "(def f (fn () $body)) (f)"
     done

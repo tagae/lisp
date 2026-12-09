@@ -14,7 +14,6 @@ message_of() {
     17) echo 'malformed special form' ;;
     18) echo 'reserved name' ;;
     19) echo 'already defined' ;;
-    20) echo 'cannot set a primitive' ;;
     30) echo 'unbound variable' ;;
     31) echo 'not a function' ;;
     32) echo 'wrong number of arguments' ;;
