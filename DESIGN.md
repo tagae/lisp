@@ -1,14 +1,25 @@
-# Design
+Design
+======
 
 A self-hosting functional Lisp whose compiler is written in itself and emits
 ARM64 executables directly.
 
-## Objectives
+This document is a list of what is still to decide and to build. Much of it
+still describes what is built: that part is to move into the checks that
+`make test` runs, written to read as a specification, since a check is a
+specification that cannot go out of date. Once nothing is left to move, the
+document is gone. How those checks are to read comes first (see
+[To design](#to-design)).
+
+
+Objectives
+----------
 
 **What it is.** A functional language of the Lisp family: immutable data by
-default, persistent data structures, composition over side effects. It draws
-on Clojure, Common Lisp and Go, uses its own names, and is source-compatible
-with none of them.
+default, persistent data structures, composition over side effects. It is
+secure, with no ambient authority: a program can do only what it was handed
+the means to do (see [To design](#to-design)). It draws on Clojure, Common
+Lisp and Go, uses its own names, and is source-compatible with none of them.
 
 **Why self-hosting.**
 
@@ -70,7 +81,47 @@ No optimization passes, no intermediate representation, no cleverness.
   library exists.
 - Auditing the bootstrap below the C compiler. tcc is small enough.
 
-## Target and host
+
+To design
+---------
+
+Each of these is to be designed in a session of its own, and written down here
+before anything of it is built.
+
+**Checks that read as a specification.** A check is to state one rule as
+plainly as this document does: the rule, its examples, and what each must
+give, in a form that `make test` runs on both the interpreter and the
+compiler. Lisp-0 and the interpreter come first, since they are frozen first.
+Each part of this document then moves into such checks once it is built.
+
+**No ambient authority.** The language, Lisp-0 included, is to be secure in
+the sense of [E](https://en.wikipedia.org/wiki/E_(programming_language)) and
+of Caja, which brought its model to JavaScript (Mark S. Miller is among the
+designers of both): authority travels only along references, so a program
+can reach only what it was handed. A plain program cannot read a file, write to a stream, exit or enter
+the system unless it is granted that. Today the duals are globals that any
+code can call, and the compile-only primitives reach memory and the system
+directly, so this changes Lisp-0 itself and must be settled before Lisp-0 is
+frozen. Open: how a program is granted what it may do, what stays inside the
+runtime, and how the compiler, which needs its files, is granted them.
+
+**Namespaces or packages**, as Common Lisp has, are to be assessed. Which
+names a piece of code can refer to decides what it can reach, so they are to
+be designed together with the capabilities: what a namespace exports is what
+others are handed.
+
+**Continuations.** A way to capture the rest of a computation, by
+continuation-passing style or otherwise, on which libraries can build
+asynchronous processing (`await` in JavaScript) and lightweight threads (as
+in Go and Java). It bears on the stack of Lisp code, which the compiler owns,
+on proper tail calls, on conditions and restarts, and on true parallelism (see
+[Generation two](#generation-two--the-larger-features)). A
+continuation-passing transform makes a closure for each call that is not in
+tail position, which only a heap that is collected can afford.
+
+
+Target and host
+---------------
 
 The targets are Linux and macOS, both on 64-bit ARM, both from generation
 zero. Linux is the reference. macOS is there so that the whole chain, checks
@@ -174,7 +225,9 @@ kernels of the reference platform leave untested: running natively on a Mac
 covers it. Rounding to 64 KB suits macOS, whose start-up information has no
 page size.
 
-## The governing principle: two independent axes
+
+The governing principle: two independent axes
+---------------------------------------------
 
 - The language the compiler is **written in** is frozen. Call it Lisp-0. It
   never grows.
@@ -234,7 +287,9 @@ what this rule removes: a set of compile-only primitives that is enough to
 write one, constructs guaranteed not to allocate, an allocation slow path and
 a root region.
 
-## Lisp-0
+
+Lisp-0
+------
 
 Lisp-0 is a subset of the functional language, not a Scheme that the language
 later moves away from. Its rules on data, truthiness and syntax are therefore
@@ -585,7 +640,9 @@ compilation into memory, which places code and points a closure at it, and
 which the macros of the middle language need. Being compile-only, they cost the
 interpreter nothing.
 
-## Source files and who runs them
+
+Source files and who runs them
+------------------------------
 
 The compiler's source is in three parts.
 
@@ -623,7 +680,9 @@ mode 0755. C99 has no way to set a mode, so the file the interpreter creates
 is not executable, and the build marks lc1 executable itself. No Lisp-0
 program can observe the difference.
 
-## The C interpreter
+
+The C interpreter
+-----------------
 
 Strict C99, using only `stdio.h`, `stdlib.h`, `string.h` and `stdint.h`. No
 compiler extensions, no reliance on compiler flags, no POSIX, so any C99
@@ -701,7 +760,9 @@ largest `eval` frame among those compilers, tcc's unoptimised one included.
 Deep non-tail recursion in the compiler source also fails under the
 interpreter at least as early as under lc1, which is the useful direction.
 
-## Bootstrap chain and verification
+
+Bootstrap chain and verification
+--------------------------------
 
 ```
 interpreter + prelude, compiler  →  lc1
@@ -758,7 +819,9 @@ natively on arm64 Linux, and on the reference platform with both a 4 KB and a
 and stage 1 runs in its overflow-checking mode. The macOS chain runs on an
 arm64 macOS runner, and its lc1 must be the one that a Linux host builds.
 
-## Object model
+
+Object model
+------------
 
 Committed before any code generation:
 
@@ -795,7 +858,9 @@ example, chunk 3 is `(n >> 45) & 0xFFFF`. The same rule holds in the prelude's
 SHA-256: a 32-bit rotation masks before it shifts left, since
 `x << (32 − r)` leaves the fixnum range.
 
-## Code generation notes
+
+Code generation notes
+---------------------
 
 - **Code is a value.** ARM64 instructions are uniform 4-byte bitfield
   encodings, so an instruction is a fixnum that a function of the assembler
@@ -836,7 +901,9 @@ SHA-256: a 32-bit rotation masks before it shifts left, since
   Its value as a function is, for `+`, `(fn (a b) (+ a b))`, compiled like any
   other.
 
-## Compilation into memory
+
+Compilation into memory
+-----------------------
 
 There is no evaluator besides the C interpreter, which is only for
 bootstrapping. Code that runs while a program is compiled, the expander of a
@@ -955,7 +1022,9 @@ that was writable, such as SELinux without `execmem` or a process under
 `PR_SET_MDWE`, refuses code in memory. There the compiler expands no macros,
 so the second compiler cannot be built, though executables run.
 
-## Milestones
+
+Milestones
+----------
 
 ### Generation zero — reach the fixed point
 
@@ -1016,7 +1085,9 @@ All in the second compiler, in this order:
 - Datoms and a Datomic-style database, as a library.
 - Possibly precise GC with compiler-emitted stack maps.
 
-## FFI strategy (generation three)
+
+FFI strategy (generation three)
+-------------------------------
 
 Syscalls are not FFI and need no machinery. Do those first and see how far they
 get.
@@ -1037,7 +1108,9 @@ advantage. It makes a fully moving collector unavailable, which is an accepted
 trade. It does not rule out a mostly-copying collector (Bartlett style), which
 pins whatever the stack might reference and moves the rest.
 
-## Designs considered and rejected
+
+Designs considered and rejected
+-------------------------------
 
 - **Emitting C** — self-hosting but not toolchain-independent, and it
   constrains tail calls.
