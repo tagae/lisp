@@ -63,10 +63,10 @@
           ((reserved? x) (reserved-name)))))
 
 (def check-all
-  (fn (expressions locals)
+  (fn (expressions)
     (if expressions
-        (do (check-expression (first expressions) locals)
-            (check-all (rest expressions) locals)))))
+        (do (check-expression (first expressions))
+            (check-all (rest expressions))))))
 
 (def check-parameters
   (fn (parameters seen)
@@ -75,78 +75,74 @@
             (if (member? (first parameters) seen) (malformed))
             (check-parameters (rest parameters) (pair (first parameters) seen))))))
 
-; The names that the parameters of a `fn` bind. They are a list of names, or a name, which takes all
-; the arguments as a list.
-(def parameter-list
-  (fn (parameters) (if (symbol? parameters) (list parameters) parameters)))
-
+; The parameters are a list of names, or a name, which takes all the arguments as a list.
 (def check-function
-  (fn (operands locals)
+  (fn (operands)
     (let ((parameters (first operands)))
       (do (check-count operands 2 2)
           (if (symbol? parameters)
               (check-name parameters)
               (do (check-list parameters)
                   (check-parameters parameters nil)))
-          (check-expression (second operands) (append (parameter-list parameters) locals))))))
+          (check-expression (second operands))))))
 
-; The names of the bindings, whose values are checked on the way, in the order of the source.
+; The bindings and their values, in the order of the source. `names` are those of the bindings
+; before them.
 (def check-bindings
-  (fn (bindings locals names)
+  (fn (bindings names)
     (if bindings
         (let ((binding (first bindings)))
           (do (check-list binding)
               (check-count binding 2 2)
               (check-name (first binding))
               (if (member? (first binding) names) (malformed))
-              (check-expression (second binding) locals)
-              (check-bindings (rest bindings) locals (pair (first binding) names))))
-        names)))
+              (check-expression (second binding))
+              (check-bindings (rest bindings) (pair (first binding) names)))))))
 
 (def check-let
-  (fn (operands locals)
+  (fn (operands)
     (do (check-count operands 2 2)
         (check-list (first operands))
-        (check-expression (second operands)
-                          (append (check-bindings (first operands) locals nil) locals)))))
+        (check-bindings (first operands) nil)
+        (check-expression (second operands)))))
 
 ; A clause is a test and an expression.
 (def check-clauses
-  (fn (clauses locals)
+  (fn (clauses)
     (if clauses
         (do (check-list (first clauses))
             (check-count (first clauses) 2 2)
-            (check-all (first clauses) locals)
-            (check-clauses (rest clauses) locals)))))
+            (check-all (first clauses))
+            (check-clauses (rest clauses))))))
 
 (def check-call
-  (fn (form locals)
+  (fn (form)
     (let ((entry (entry-of (first form) compile-only-primitives)))
       (if entry
           (do (check-count (rest form) (second entry) (second entry))
-              (check-all (rest form) locals))
-          (check-all form locals)))))
+              (check-all (rest form)))
+          (check-all form)))))
 
 (def check-form
-  (fn (form locals)
+  (fn (form)
     (let ((head (first form))
           (operands (rest form)))
       (cond ((identical? head 'quote) (check-count operands 1 1))
             ((identical? head 'if)
              (do (check-count operands 2 3)
-                 (check-all operands locals)))
-            ((identical? head 'fn) (check-function operands locals))
+                 (check-all operands)))
+            ((identical? head 'fn) (check-function operands))
             ((identical? head 'def) (malformed))
             ((or (identical? head 'do) (identical? head 'and) (identical? head 'or))
-             (check-all operands locals))
-            ((identical? head 'let) (check-let operands locals))
-            ((identical? head 'cond) (check-clauses operands locals))
-            (t (check-call form locals))))))
+             (check-all operands))
+            ((identical? head 'let) (check-let operands))
+            ((identical? head 'cond) (check-clauses operands))
+            (t (check-call form))))))
 
 (def check-expression
-  (fn (x locals)
+  (fn (x)
     (cond ((symbol? x) (if (and (reserved? x) (not (identical? x 't))) (reserved-name)))
-          ((pair? x) (check-form x locals)))))
+          ((pair? x) (check-form x)))))
 
 ; `defined` is a table of the names of the globals that have a definition.
 (def check-definition
@@ -156,7 +152,7 @@
         (if (table-get defined (symbol-name (first operands)))
             (compile-error 19 "already defined"))
         (table-set! defined (symbol-name (first operands)) t)
-        (check-expression (second operands) nil))))
+        (check-expression (second operands)))))
 
 (def check-top-level
   (fn (forms defined)
@@ -164,7 +160,7 @@
         (let ((form (first forms)))
           (do (if (and (pair? form) (identical? (first form) 'def))
                   (check-definition (rest form) defined)
-                  (check-expression form nil))
+                  (check-expression form))
               (check-top-level (rest forms) defined))))))
 
 (def define-all!

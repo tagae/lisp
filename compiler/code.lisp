@@ -250,6 +250,11 @@
                 ((identical? (first (rest found)) 'frame) (load-frame (rest (rest found))))
                 (t (load-captured (rest (rest found)))))))))
 
+; The names that the parameters of a `fn` bind. They are a list of names, or a name, which takes all
+; the arguments as a list.
+(def parameter-list
+  (fn (parameters) (if (symbol? parameters) (list parameters) parameters)))
+
 ; What a function captures: the local variables of the environment around it that its body refers
 ; to, in the order of their first appearance. `found` collects them, the last one first.
 
