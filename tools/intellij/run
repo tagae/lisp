@@ -1,0 +1,27 @@
+#!/bin/sh
+
+# Builds the plugin and starts the IDE with it, in a profile of its own under OUTPUT (build/intellij
+# by default): the settings, caches, logs and plugins of the IDE that you use stay as they are, and
+# this one starts without them, so it asks for a license or a login of its own. It opens ROOT, the
+# repository by default. Quit the IDE to stop; the profile stays, and `rm -rf` of it starts afresh.
+#
+# Usage: tools/intellij/run [ROOT]
+
+set -o errexit -o nounset
+
+dir=$(cd "${0%/*}" && pwd)
+. "$dir/ide"
+
+out=$dir/../../build/intellij
+"$dir/build" "$out"
+out=$(cd "$out" && pwd)
+
+cat >"$out/idea.properties" <<PROPERTIES
+idea.config.path=$out/profile/config
+idea.system.path=$out/profile/system
+idea.log.path=$out/profile/log
+idea.plugins.path=$out/plugin
+PROPERTIES
+
+root=$(cd "${1:-$dir/../..}" && pwd)
+IDEA_PROPERTIES=$out/idea.properties exec "$launcher" "$root"

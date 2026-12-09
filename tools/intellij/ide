@@ -1,0 +1,23 @@
+# Finds the IDE that the plugin is built against and run with. It is sourced by the other scripts,
+# which set $0 to their own name.
+#
+# IDEA names the directory of an installed IntelliJ IDEA that holds lib/ and jbr/: on macOS the
+# Contents directory of the application, and on Linux the directory that the archive unpacks to.
+# Its own Java builds the plugin, so no JDK is needed apart from it (it has no jar tool, which is
+# why the plugin is zipped).
+
+idea=${IDEA:-/Applications/IntelliJ IDEA.app/Contents}
+[ -d "$idea/lib" ] || {
+    echo "$0: no IntelliJ IDEA in $idea: set IDEA to the directory that holds its lib and jbr" >&2
+    exit 1
+}
+if [ -d "$idea/jbr/Contents/Home" ]; then
+    java_home=$idea/jbr/Contents/Home
+else
+    java_home=$idea/jbr
+fi
+if [ -x "$idea/MacOS/idea" ]; then
+    launcher=$idea/MacOS/idea
+else
+    launcher=$idea/bin/idea.sh
+fi

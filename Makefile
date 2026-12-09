@@ -1,6 +1,8 @@
 .PHONY: \
 	interpreter \
 	compiler \
+	plugin \
+	check-plugin \
 	test \
 	clean
 
@@ -81,6 +83,14 @@ build/%/check-eval: check/eval.c check/print.c check/print.h $(library_sources) 
 		$(interpreter_headers)
 	mkdir -p $(dir $@)
 	$(cc) $(CFLAGS) -o $@ check/eval.c check/print.c $(library_sources)
+
+# The IntelliJ plugin is built against an IDE that is installed (see tools/intellij/ide), which
+# `make test` does not need, so it leaves the plugin and its check out.
+plugin:
+	tools/intellij/build
+
+check-plugin:
+	check/intellij
 
 test: interpreter $(lexer_checks) $(object_checks) $(reader_checks) $(eval_checks)
 	check/interpreter $(interpreters)
