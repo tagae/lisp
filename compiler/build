@@ -1,0 +1,48 @@
+#!/bin/sh
+
+# Compiles a program with the compiler, which is itself made from the sources in compiler/. With no
+# source, the program is the compiler.
+#
+# - The interpreter, -i, loads the sources of the compiler, in the order that compiler/files gives,
+#   and runs them. It is how the compiler is made in the first place.
+# - A compiler, -c, that was already made runs on its own.
+#
+# Every program starts with the prelude and the runtime of the system, which come before its own
+# sources. The output is not made executable.
+#
+# Usage: compiler/build -i INTERPRETER|-c COMPILER SYSTEM OUTPUT [SOURCE...]
+
+set -o errexit -o nounset
+
+usage() {
+    echo "Usage: $0 -i INTERPRETER|-c COMPILER SYSTEM OUTPUT [SOURCE...]" >&2
+    exit 2
+}
+[ $# -ge 4 ] || usage
+case $1 in
+-i | -c) ;;
+*) usage ;;
+esac
+mode=$1
+tool=$2
+system=$3
+output=$4
+shift 4
+
+dir=$(cd "${0%/*}" && pwd)
+
+# The sources are loaded as they are; the compiler as a program leaves the prelude to the runtime.
+loaded=
+own=
+while read -r name; do
+    loaded="$loaded $dir/$name.lisp"
+    [ "$name" = prelude ] || own="$own $dir/$name.lisp"
+done <"$dir/files"
+
+# The lists of files are meant to be split.
+# shellcheck disable=SC2086
+[ $# -gt 0 ] || set -- $own
+[ "$mode" = -i ] || loaded=
+# shellcheck disable=SC2086
+exec "$tool" $loaded -- "$system" "$output" \
+    "$dir/prelude.lisp" "$dir/runtime-$system.lisp" "$dir/runtime.lisp" "$@"

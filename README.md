@@ -34,10 +34,9 @@ each build. On macOS, `gcc` is Apple's clang and `tcc` is not installed by defau
 Compiling
 ---------
 
-`make compiler` builds `build/lc` for the system it runs on. A program is compiled together with the
-library and the runtime, which are listed before its own files:
+`make compiler` builds `build/lc` for the system it runs on. `compiler/build` compiles a program with
+it, putting the library and the runtime before the program's own files:
 
 ```shell
-build/lc -- macos hello compiler/prelude.lisp compiler/runtime-macos.lisp compiler/runtime.lisp \
-    hello.lisp
+compiler/build -c build/lc macos hello hello.lisp
 ```

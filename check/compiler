@@ -12,7 +12,7 @@
 # The chain is checked for the system that this runs on, which must be arm64 macOS or arm64 Linux.
 # On another host, only that each build makes the same compiler for both.
 #
-# Usage: `make test`, which runs it from the repository root with the interpreters it built.
+# Usage, from the repository root: check/compiler build/<compiler>/interpreter... (`make test`)
 
 set -o errexit -o nounset
 
@@ -44,20 +44,6 @@ case "$(uname -s) $(uname -m)" in
 *) target= ;;
 esac
 
-# The sources of the compiler, which the interpreter loads, in the order that the Makefile gives.
-compiler=
-for name in ${compiler_files:?is set by the Makefile}; do
-    compiler="$compiler $root/compiler/$name.lisp"
-done
-# runtime SYSTEM: what every program starts with.
-runtime() {
-    echo "$root/compiler/prelude.lisp $root/compiler/runtime-$1.lisp $root/compiler/runtime.lisp"
-}
-# itself SYSTEM: the compiler as a program, the prelude coming first.
-itself() {
-    echo "$(runtime "$1") ${compiler#* "$root/compiler/prelude.lisp"}"
-}
-
 # The most that the heap of the interpreter may hold as it makes lc1: 32 MiB.
 budget=33554432
 
@@ -65,10 +51,8 @@ for system in macos linux; do
     count=0
     for interpreter; do
         count=$((count + 1))
-        # The lists of files are meant to be split.
-        # shellcheck disable=SC2046,SC2086
-        INTERPRETER_CHECK_OVERFLOW=1 INTERPRETER_REPORT_HEAP=1 "$interpreter" $compiler -- \
-            $system "$work/$system-$count" $(itself $system) 2>"$work/stage1" || {
+        INTERPRETER_CHECK_OVERFLOW=1 INTERPRETER_REPORT_HEAP=1 \
+            "$root/compiler/build" -i "$interpreter" $system "$work/$system-$count" 2>"$work/stage1" || {
             cat "$work/stage1"
             exit 1
         }
@@ -87,22 +71,19 @@ done
 
 lc1=$work/$target-1
 chmod +x "$lc1"
-# shellcheck disable=SC2046
-limited "$lc1" -- $target "$work/lc2" $(itself $target) || {
+limited "$root/compiler/build" -c "$lc1" $target "$work/lc2" || {
     echo "lc1 cannot compile the compiler: exit status $?"
     exit 1
 }
 cmp -s "$lc1" "$work/lc2" || fail 'lc1 and lc2 differ'
 chmod +x "$work/lc2"
-# shellcheck disable=SC2046
-(cd "$work" && limited env -i "$work/lc2" -- $target lc3 $(itself $target)) || fail 'lc2 fails'
+(cd "$work" && limited env -i "$root/compiler/build" -c "$work/lc2" $target lc3) || fail 'lc2 fails'
 cmp -s "$work/lc2" "$work/lc3" || fail 'lc2 and lc3 differ'
 
 # build SOURCE...: compiles a program into $work/program, afresh. Returns the compiler's status.
 build() {
     rm -f "${work:?}/program"
-    # shellcheck disable=SC2046
-    limited "$work/lc2" -- $target "$work/program" $(runtime $target) "$@" \
+    limited "$root/compiler/build" -c "$work/lc2" $target "$work/program" "$@" \
         >"$work/stdout" 2>"$work/stderr"
 }
 
