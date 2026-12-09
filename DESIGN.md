@@ -547,20 +547,27 @@ an error, so compiled code can always emit a call by that name inline. The code
 generator also provides each primitive as a function, for the other uses.
 
 **Compile-only primitives**, which the compiler emits inline. They have no
-meaning under the interpreter, which does not know them: only the runtime uses
-them, and the interpreter never loads the runtime. Their set is frozen with the
-rest of Lisp-0. An address is a fixnum.
+meaning under the interpreter, which does not know them: only the runtime and
+[compilation into memory](#compilation-into-memory) use them, and the
+interpreter runs neither. Their set is frozen with the rest of Lisp-0. An
+address is a fixnum.
 
 - `(syscall number a b c d e f)` enters the system and gives what it returns,
   or minus the error number.
 - `(load-word address)` and `(load-byte address)` read memory.
+- `(store-byte! address n)` writes one byte, `n` in 0–255.
+- `(sync-code address length)` brings the instruction cache up to date with
+  the bytes written to that range.
 - `(address-of x)` is the address of a heap object.
 - `(make-symbol name)` is a new symbol, which the runtime's `symbol` interns.
 - `(argument-count)` and `(argument-vector)` are what the process started with.
 
 Start-up, the heap, the error exits and the stack overflow handler are emitted
-as code by the compiler, so the runtime needs no way to write memory or to
-reach the stack pointer.
+as code by the compiler, so the runtime writes no memory and needs no way to
+reach the stack pointer. `store-byte!` and `sync-code` were added for
+compilation into memory, which places code and points a closure at it, and
+which the macros of the middle language need. Being compile-only, they cost the
+interpreter nothing.
 
 ## Source files and who runs them
 
@@ -805,68 +812,124 @@ SHA-256: a 32-bit rotation masks before it shifts left, since
   Its value as a function is, for `+`, `(fn (a b) (+ a b))`, compiled like any
   other.
 
-## Evaluation at run time
+## Compilation into memory
 
-**`eval` is a library, not part of Lisp-0**, which stays what the bootstrap
-needs: the library uses Lisp-0's primitives and no others. `(eval form)`
-checks the form, compiles it into memory as a function of no parameters and
-calls it. The code it makes belongs to the running program: it reads and sets
-the program's globals, and a `def` fills the program's own slot of that name.
-Code compiled ahead of time may name a global that only `eval` defines: the
-slot is empty until then, and reading it is `unbound variable`.
+There is no evaluator besides the C interpreter, which is only for
+bootstrapping. Code that runs while a program is compiled, the expander of a
+macro first of all, is compiled by the same code generator into the memory of
+the running compiler, and called there. The `eval` of the second compiler
+later works the same way.
 
-A program that uses the library carries the reader, the checker, the code
-generator and the assembler. The C interpreter never loads it.
+**Never under the interpreter.** Only a compiled compiler compiles into
+memory. The compiler's own source has no macros, so stage 1 never does: the
+interpreter loads that part of the compiler with the rest but never runs it,
+and needs nothing for it. It is compiled into lc1 like any other code, and
+lc1 == lc2 holds as before.
 
-**The kernel stores and jumps for Lisp-0**, which can do neither:
+**Compile-time globals.** Code in memory has globals of its own, apart from
+the compiler's:
 
-- The code is written to a file, `read` into anonymous memory mapped
-  writable, and made executable with `mprotect`.
-- A closure made for the purpose is pointed at the code: the kernel `read`s
-  the code's address into the closure's code word, at `address-of` plus 8.
-  Calling the closure runs the code.
+- Each is a cell on the heap, which code reaches by its absolute address:
+  nothing on the heap moves. A cell holds the word 4 until a `def` fills it,
+  as a slot does.
+- They start with the prelude, compiled into memory from `prelude.lisp`,
+  which every compile reads anyway, and with the inline primitives as
+  functions.
+- The compiler hands in its duals as values: `symbol`, `read-file`,
+  `write-file`, `write`, `arguments` and `exit`. Sharing `symbol` keeps each
+  symbol one: the `if` that an expander builds is the `if` that the checker
+  looks for.
 
-Both work on arm64 Linux and macOS. On macOS this needs no `MAP_JIT`, so no
-libSystem, because the executables are signed ad hoc, without the hardened
-runtime. macOS refuses memory mapped writable and executable at once, and a
-file mapped executable, so neither is used.
+The compiler therefore never needs the addresses of its own globals, which no
+primitive gives, and a program can define any name at compile time, `generate`
+or `map` included, without touching the compiler's.
 
-**Code is only ever added.** A piece goes after those placed before it, and
-its page is made executable after every write. No code that has run is ever
-rewritten, and the instruction cache is left to the kernel, which is relied on
-to bring it up to date when a page becomes executable. Nothing placed is
-freed, like all that the bootstrap compiler's code allocates.
+**Placing code.**
 
-**What the code generator does for it:**
+- At its first use, the compiler reserves a region of 64 MB of addresses,
+  inaccessible, as it does for the heap.
+- A piece of code goes on pages of its own, after those placed before it,
+  rounded to 64 KB (see [Page size](#page-size)). The compiler makes them
+  readable and writable, copies the code in with `store-byte!`, makes them
+  readable and executable, and brings the instruction cache up to date with
+  `sync-code`. No code that has run is ever rewritten, and nothing placed is
+  freed.
+- A piece is a function of no parameters. The compiler makes a closure that
+  captures nothing, points its code word, at `address-of` plus 8, at the piece
+  with `store-byte!`, and calls the closure.
 
-- **Globals by absolute address**, built with `movz` and `movk`, not
-  PC-relatively: the program's slots stay where they are once it runs. A
-  global that `eval` defines first gets its slot on the heap.
-- **A quoted datum is the object in the form**, which the reader already made
-  and which nothing moves. Its symbols are interned, by the program's
-  `symbol`.
-- **One form at a time.** The checker runs against the globals known so far.
-  The generator's state is saved and restored around each form, so that
-  `eval` can run while the compiler is in the middle of a program.
-- **Code for the system it runs on**, whatever the target: the two differ
-  only in their system calls.
+**The instruction cache is not left to the kernel**, which promises nothing
+when a page becomes executable. `sync-code` cleans the data cache and
+invalidates the instruction cache over the range: `dc cvau`, `dsb ish`,
+`ic ivau`, `dsb ish`, `isb`. It steps 16 bytes at a time, less than the cache
+line of any arm64 core in use, since macOS does not let a process read the
+sizes of the lines from `CTR_EL0`.
 
-Errors keep their Lisp-0 meaning: an error in the form, found by the checker
-or by running it, exits with its status, and a `def` of a defined name is a
-second definition.
+**Settled by a hand-made program on macOS 26**, signed ad hoc like the
+executables: anonymous memory written, made readable and executable, and
+called, then a second piece on a fresh page after it. No `MAP_JIT` is needed,
+and so no libSystem: the hardened runtime is what asks for it, and the
+executables do not opt into it. Reading `CTR_EL0` stops the process with
+`SIGILL`, while the cache instructions themselves are allowed. The same test is
+still to be run on Linux.
 
-**Open: how the library learns the program's globals.** It needs the address
-of every global slot of the program, those of names it uses but never defines
-included, and of the routines that generated code calls (allocation, the error
-exits). The compiler knows them, but no primitive hands them over, and Lisp-0
-is not to grow one. The compiler could fill an ordinary global with them when
-a program includes the library, but a name that the compiler fills in touches
-on Lisp-0's rules.
+**What the code generator does for it.** Memory is a target of its own,
+beside `macos` and `linux`:
 
-**Macros** could expand through `eval` instead of the small evaluator of
-[generation one](#generation-one--the-two-languages): the compiler would
-define a macro in its own image and call it natively. The C interpreter would
-still expand none, since the compiler's own source has no macros. Undecided.
+- A global is the address of its cell, built with `movz` and `movk`.
+- A quoted datum or a string is the object that the reader made, by its
+  address, and so is `t`: there are no literal slots and no static data.
+- The first piece holds copies of the allocation routine and of the error
+  exits, with their messages, and later pieces call them with `bl`: the whole
+  region is within its reach. The stack overflow handler stays the compiler's,
+  since code in memory runs on the same stack.
+- Code in memory shares the heap through its registers: x26 and x27, and x24
+  for the end of the reserved heap, which every executable keeps there from
+  start-up instead of in a data slot. The copied allocation routine therefore
+  needs nothing from the compiler's data.
+- The code is for the system that the compiler runs on, whatever the target:
+  the runtime's layer for the system, which is compiled into the compiler,
+  names it.
+- The generator's state is set up for each piece and put back after it, so
+  that a piece can be compiled in the middle of a program.
+
+Errors keep their Lisp-0 meaning: each form is checked against the
+compile-time globals known so far, and an error that the checker finds or that
+running the code meets exits with its status.
+
+**Macros**, in the middle language:
+
+- A macro is a function from a whole form to its expansion, defined in the
+  compile-time globals, so it needs no rest parameters. The middle language
+  has a form that defines a macro and one that defines a helper at compile
+  time. Their names are decided with it.
+- Expansion is a pass of its own, before the checks. It takes the top-level
+  forms in order and expands each in full before the next, so that a macro can
+  be used from the form after its definition on. A form whose head names a
+  macro is replaced by what the macro gives, which is expanded in turn. A
+  quoted datum is left as it is.
+- The name of a macro is reserved in the program, as that of a special form
+  is: no global, parameter or binding takes it, so no local name hides a
+  macro.
+- The phases are apart. An expander can call the prelude, the duals and what
+  was defined at compile time before it, never the program's run-time
+  definitions. A helper needed at both times is defined at both.
+- Macros are not hygienic. A symbol from `make-symbol` is not interned, so it
+  cannot clash with any name in an expansion.
+- Building expansions with `pair` alone is heavy: backquote, whose character
+  Lisp-0 reserves, is the natural next step for the middle language's reader.
+
+**`eval`**, in the second compiler, uses the same mechanism, with the
+program's own globals in place of the compile-time ones: the second compiler
+owns its runtime and can keep globals in cells from the start. Its collector
+must then leave in place what code in memory holds by address, and count the
+cells and those objects as roots. The mark-sweep collector planned for
+[generation one](#generation-one--the-two-languages) can do both.
+
+**Where it cannot run.** A system that refuses to make executable the memory
+that was writable, such as SELinux without `execmem` or a process under
+`PR_SET_MDWE`, refuses code in memory. There the compiler expands no macros,
+so the second compiler cannot be built, though executables run.
 
 ## Milestones
 
@@ -889,16 +952,17 @@ Nothing else matters until lc1 == lc2.
 
 ### Generation one — the two languages
 
-1. **The middle language.** The bootstrap compiler learns macros (with a small
-   evaluator written in Lisp-0 and compiled in), local mutation and rest
-   parameters. It then stops growing.
+1. **The middle language.** The bootstrap compiler learns to compile into
+   memory, then macros on that (see
+   [Compilation into memory](#compilation-into-memory)), local mutation and
+   rest parameters. It then stops growing.
 2. **The second compiler**, written in the middle language. At first it
    accepts the middle language and optimizes nothing.
 3. **Garbage collection**, in the runtime that the second compiler emits:
    mark-sweep, with conservative scanning of the machine stack. sc2 is the
    first build that collects (see [Two compilers](#two-compilers)).
-4. **The full language**, in the second compiler: `eval`, a REPL over it,
-   richer numerics, and the richer syntax: brackets, braces and other sugar,
+4. **The full language**, in the second compiler: `eval`, compiled into
+   memory as macros are, a REPL over it, richer numerics, and the richer syntax: brackets, braces and other sugar,
    in the manner of Clojure.
 5. **The standard library** with persistent collections, written in the full
    language, and the language reference.
@@ -926,8 +990,6 @@ All in the second compiler, in this order:
 - Separate compilation.
 - Tooling: a formatter and a test runner.
 - Datoms and a Datomic-style database, as a library.
-- Possibly a JIT for macro expansion as an optimization, keeping the
-  interpreted expander as the cross-compilation path.
 - Possibly precise GC with compiler-emitted stack maps.
 
 ## FFI strategy (generation three)
@@ -1008,6 +1070,21 @@ pins whatever the stack might reference and moves the rest.
   every feature, and stage 1 with it.
 - **Fully static typing** — Lisp-0 would have to be typeable from the first
   day, so the type system would have to be designed before any code.
+- **An evaluator for macros**, written in Lisp-0 and compiled into the
+  compiler, or the C interpreter's — a second evaluator whose semantics must
+  be kept in step with the code generator's, while the interpreter is only for
+  bootstrapping. Compiling into memory reuses the code generator.
+- **Expanders compiled ahead of time into the compiler**, from a file of
+  macros given to its build — no code in memory at all, but each set of macros
+  needs a build of the compiler of its own, and a program cannot bring its own
+  macros.
+- **Having the kernel store for Lisp-0**, by `read`ing the code from a file
+  into place and a code address into a closure — it saves a primitive, but
+  writes a file for every piece, and compile-only primitives cost the
+  interpreter nothing.
+- **The compiler's own globals for code in memory** — it would need the
+  address of each of its slots, which no primitive gives, and a definition at
+  compile time could overwrite one of the compiler's.
 - **Lazy evaluation** — breaks the no-GC bump allocator by allocating a thunk
   per argument, and unsequenced effects are fatal for a code generator that
   appends bytes in order. Laziness belongs in the target language as
