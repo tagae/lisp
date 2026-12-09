@@ -65,10 +65,11 @@ expect_program() {
 
 check_programs() {
     for source in check/lisp0/*.lisp; do
-        expect_program compiler/prelude.lisp "$source"
+        expect_program compiler/prelude.lisp check/library.lisp "$source"
     done
-    expect_program compiler/prelude.lisp check/prelude.lisp
-    expect_program compiler/prelude.lisp compiler/assembler.lisp check/assembler.lisp
+    expect_program compiler/prelude.lisp check/library.lisp check/prelude.lisp
+    expect_program compiler/prelude.lisp check/library.lisp compiler/assembler.lisp \
+        check/assembler.lisp
 }
 
 check_errors() {

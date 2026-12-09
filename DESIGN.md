@@ -520,8 +520,8 @@ it:
 | System             | `read-file`, `write-file`, `write`, `arguments`, `exit` |
 
 The last two groups are the **duals** (see below). Everything else that the
-compiler uses (list functions, string comparison, number parsing and printing,
-hash tables, formatted output) is Lisp-0 code in the prelude.
+compiler uses (list functions, string comparison, buffers, hash tables,
+SHA-256) is Lisp-0 code in the prelude.
 
 **Parameters.** `b` is a bytevector, `v` a vector, `s` a string, `i` an
 index, `n` a fixnum and `x` any value:
@@ -647,7 +647,7 @@ in compiled code, never here, however little C they would take.
   and comments.
 - **Ten special forms and about thirty-five primitives**, of fixed arity.
 - **Nothing that Lisp-0 code can do.** No list library, no string comparison,
-  no number formatting: these are in the prelude.
+  no hash tables: these are in the prelude.
 - **Two check modes**, chosen by environment variables: one stops on fixnum
   overflow (see [Fixnum arithmetic](#semantic-rules)), and one reports the
   heap's high-water mark at exit, so that the memory of stage 1 is watched

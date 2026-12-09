@@ -36,11 +36,6 @@
     (if list (map-reversed f (rest list) (pair (f (first list)) results)) results)))
 (def map (fn (f list) (reverse (map-reversed f list nil))))
 
-; (f (f (f initial first) second) ...)
-(def reduce
-  (fn (f initial list)
-    (if list (reduce f (f initial (first list)) (rest list)) initial)))
-
 ; Whether an element of the list is `identical?` to x.
 (def member?
   (fn (x list)
@@ -81,13 +76,6 @@
     (let ((copy (bytes (string-length string))))
       (do (string-copy! string copy 0)
           copy))))
-
-(def string-append
-  (fn (a b)
-    (let ((joined (bytes (+ (string-length a) (string-length b)))))
-      (do (string-copy! a joined 0)
-          (string-copy! b joined (string-length a))
-          (bytes->string joined (bytes-length joined))))))
 
 ; A number from 0 to 2^30 - 1 that depends only on the bytes of the string.
 (def string-hash-from
@@ -161,29 +149,6 @@
 ; What the buffer holds, as a string. All of it must be ASCII.
 (def buffer->string
   (fn (buffer) (bytes->string (vector-get buffer 0) (buffer-length buffer))))
-
-; Writing numbers.
-
-; The digits of a number that is 0 or less, before `digits`. Going down from 0 rather than up covers
-; the smallest fixnum, which has no positive counterpart.
-(def decimal-digits
-  (fn (number digits)
-    (let ((more (pair (- 48 (remainder number 10)) digits))
-          (left (quotient number 10)))
-      (if (identical? left 0) more (decimal-digits left more)))))
-
-(def push-all!
-  (fn (buffer list)
-    (if list
-        (do (buffer-push! buffer (first list))
-            (push-all! buffer (rest list))))))
-
-(def integer->string
-  (fn (number)
-    (let ((text (buffer)))
-      (do (if (< number 0) (buffer-push! text 45))
-          (push-all! text (decimal-digits (if (< number 0) number (- 0 number)) nil))
-          (buffer->string text)))))
 
 ; Tables from strings to values, by the contents of the string. A table is a vector of the number of
 ; its keys, a vector of keys and a vector of values, the two of a size that is a power of two. A key

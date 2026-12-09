@@ -1,5 +1,6 @@
-; Checks the prelude (compiler/prelude.lisp), which is loaded before this file. A check that fails
-; writes its name, and the program ends with `done`.
+; Checks the prelude (compiler/prelude.lisp) and the library of the checks (check/library.lisp),
+; which are loaded before this file. A check that fails writes its name, and the program ends with
+; `done`.
 
 (def expect (fn (name holds) (if holds nil (print (string-append name "\n")))))
 (def is (fn (name x y) (expect name (identical? x y))))

@@ -128,10 +128,11 @@ expect_program() {
 }
 
 for source in check/lisp0/*.lisp; do
-    expect_program "$root/$source"
+    expect_program "$root/check/library.lisp" "$root/$source"
 done
-expect_program "$root/check/prelude.lisp"
-expect_program "$root/compiler/assembler.lisp" "$root/check/assembler.lisp"
+expect_program "$root/check/library.lisp" "$root/check/prelude.lisp"
+expect_program "$root/check/library.lisp" "$root/compiler/assembler.lisp" \
+    "$root/check/assembler.lisp"
 
 # expect_failure STATUS SOURCE: compiling fails so, or else running does.
 expect_failure() {
@@ -174,7 +175,7 @@ source_file echo '
     (def echo (fn (all)
       (if all (do (print (string-append (first all) "\n")) (echo (rest all))))))
     (echo (arguments))'
-build "$work/echo.lisp"
+build "$root/check/library.lisp" "$work/echo.lisp"
 chmod +x "$work/program"
 run 0 '' ''
 run 0 '' '' --
