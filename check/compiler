@@ -32,6 +32,11 @@ limited() {
     perl -e 'alarm 60; exec @ARGV' "$@"
 }
 
+# begin CASE...: says what is being checked.
+begin() {
+    echo "$*"
+}
+
 failed=
 fail() {
     echo "$*"
@@ -51,6 +56,7 @@ for system in macos linux; do
     count=0
     for interpreter; do
         count=$((count + 1))
+        begin "make lc1 for $system with $interpreter"
         INTERPRETER_CHECK_OVERFLOW=1 INTERPRETER_REPORT_HEAP=1 \
             "$root/compiler/build" -i "$interpreter" $system "$work/$system-$count" 2>"$work/stage1" || {
             cat "$work/stage1"
@@ -71,12 +77,14 @@ done
 
 lc1=$work/$target-1
 chmod +x "$lc1"
+begin 'lc1 compiles itself into lc2'
 limited "$root/compiler/build" -c "$lc1" $target "$work/lc2" || {
     echo "lc1 cannot compile the compiler: exit status $?"
     exit 1
 }
 cmp -s "$lc1" "$work/lc2" || fail 'lc1 and lc2 differ'
 chmod +x "$work/lc2"
+begin 'lc2 compiles itself into lc3, elsewhere and with another environment'
 (cd "$work" && limited env -i "$root/compiler/build" -c "$work/lc2" $target lc3) || fail 'lc2 fails'
 cmp -s "$work/lc2" "$work/lc3" || fail 'lc2 and lc3 differ'
 
@@ -109,6 +117,7 @@ check_result() {
 # expect_program SOURCE...: the output expected is next to the last source.
 expect_program() {
     for last; do :; done
+    begin "program ${last#"$root"/}"
     if build "$@"; then
         chmod +x "$work/program"
         run 0 "$(cat "${last%.lisp}.stdout")" '' -- "$work/scratch"
@@ -125,6 +134,7 @@ expect_program "$root/compiler/assembler.lisp" "$root/check/assembler.lisp"
 
 # expect_failure STATUS SOURCE: compiling fails so, or else running does.
 expect_failure() {
+    begin "error $1: $2"
     printf '%s\n' "$2" >"$work/error.lisp"
     status=0
     build "$work/error.lisp" || status=$?
@@ -147,15 +157,18 @@ source_file() {
 }
 
 # Bytes that a table cannot hold, and the arguments of a program.
+begin 'a non-ASCII source'
 printf '(a \303\251' >"$work/bytes.lisp"
 status=0
 build "$work/bytes.lisp" || status=$?
 check_result 10 '' 'error: non-ASCII byte' 'a non-ASCII source'
+begin 'a control character in a comment'
 printf '; \001\n' >"$work/bytes.lisp"
 status=0
 build "$work/bytes.lisp" || status=$?
 check_result 11 '' 'error: bad character' 'a control character in a comment'
 
+begin 'the arguments of a program'
 source_file echo '
     (def echo (fn (all)
       (if all (do (print (string-append (first all) "\n")) (echo (rest all))))))
@@ -171,6 +184,7 @@ b c
 d' '' -- a 'b c' '' -- d
 run 10 '' 'error: non-ASCII byte' -- "$(printf '\303\251')"
 
+begin 'stdout closed'
 source_file closed '(write 1 (bytes 1))'
 build "$work/closed.lisp"
 chmod +x "$work/program"
@@ -179,12 +193,14 @@ status=0
 limited "$work/program" >&- 2>"$work/stderr" || status=$?
 check_result 42 '' 'error: write failed' 'stdout closed'
 
+begin 'exit'
 source_file exit '(exit 7) (exit 8)'
 build "$work/exit.lisp"
 chmod +x "$work/program"
 run 7 '' ''
 
 # A program that fills the heap.
+begin 'a program that fills the heap'
 source_file fill '(def fill (fn () (do (bytes 100000000) (fill)))) (fill)'
 build "$work/fill.lisp"
 chmod +x "$work/program"
