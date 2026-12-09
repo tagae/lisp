@@ -1,16 +1,24 @@
 /*
- * The reader turns Lisp-0 source into the values that it denotes (see lexer.h for the syntax of the
- * tokens).
+ * The reader turns Lisp-0 source into the values that it denotes.
  *
+ * - The blanks are space, tab, line feed and carriage return. A comment runs from `;` to the next
+ *   line feed.
  * - A list is the forms between `(` and `)`. `()` is `nil`.
  * - `'datum` is the list `(quote datum)`.
- * - The word `nil` is the value `nil`, not a symbol. Any other symbol is interned, `t` included.
- * - An integer is a fixnum.
+ * - A string is between double quotes, with the escapes `\n`, `\\` and `\"`.
+ * - A word is a run of bytes up to a blank, `(`, `)`, `'`, `"` or `;`. One that starts with a
+ *   digit, or with a sign and a digit, is an integer: decimal, or hexadecimal after `0x`. The word
+ *   `nil` is the value `nil`, not a symbol. Any other word is an interned symbol, `t` included.
  * - Every occurrence of a string or of a list makes an object of its own, even when two are written
  *   alike.
  *
- * An unclosed list, a stray `)` and a `'` with nothing to quote are `unbalanced form`. An error of
- * the lexer is reported as it is. Of several errors, the first one in the source is reported.
+ * It reports only what keeps it from reading on: an unclosed list, a stray `)` and a `'` with
+ * nothing to quote are `unbalanced form`, and a string that the source ends in is `unterminated
+ * string`. Of several, the first one in the source is reported. The rest of what is wrong in a
+ * source (a byte that Lisp-0 does not allow, an escape, an integer that is malformed or does not
+ * fit a fixnum) is the compiler's to find: what this reader makes of it is undefined.
+ *
+ * It assumes an ASCII execution character set.
  */
 
 #ifndef READER_H

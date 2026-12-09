@@ -73,6 +73,22 @@ static void check_forms(void)
     CHECK_READ("' ; why\n a", "((quote a))");
     CHECK_READ("nil (nil) 'nil", "(() (()) (quote ()))");
     CHECK_READ("nils ni NIL t", "(nils ni NIL t)");
+
+    /* What ends a word: blanks, parentheses, quotes and comments. */
+    CHECK_READ("a'b a(b)c a\"b\"", "(a (quote b) a (b) c a \"b\")");
+    CHECK_READ("a\rb\tc ;d\re\nf", "(a b c f)");
+    CHECK_READ("foo-bar? *x* a/b <= x.y A1 + - -x +x +-1 ...",
+               "(foo-bar? *x* a/b <= x.y A1 + - -x +x +-1 ...)");
+    CHECK_READ("12'a 12(b)", "(12 (quote a) 12 (b))");
+
+    /* Integers, at the limits of a fixnum too. */
+    CHECK_READ("007 -0 0x1F 0xaB -0x10 +0x10", "(7 0 31 171 -16 16)");
+    CHECK_READ("0xFFFFFFFFFFFFFFF -0x1000000000000000 000000000000000000000000000000001",
+               "(1152921504606846975 -1152921504606846976 1)");
+
+    /* Strings hold any byte but `"` and `\\`, which are escaped. */
+    CHECK_READ("\"a ( ) ' ; c\" \"a\"\"b\"", "(\"a ( ) ' ; c\" \"a\" \"b\")");
+    CHECK_READ("\"\\\\n\"", "(\"\\\\n\")");
 }
 
 static void check_identity(void)

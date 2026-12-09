@@ -56,7 +56,7 @@ it needs neither Gradle nor a download:
 ```shell
 make plugin         # build/intellij/lisp0.zip
 tools/intellij/run  # an IDE of its own, with the plugin, that opens this repository
-make check-plugin   # its lexer and parser against the interpreter's, with no IDE window
+make check-plugin   # its lexer and parser against the compiler's errors, with no IDE window
 ```
 
 `tools/intellij/run` leaves your IDE's settings and plugins alone. To use the plugin in your own IDE

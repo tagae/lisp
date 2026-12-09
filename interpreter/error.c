@@ -14,16 +14,8 @@ static const char *message(enum error error)
     switch (error) {
     case ERROR_NON_ASCII:
         return "non-ASCII byte";
-    case ERROR_BAD_CHARACTER:
-        return "bad character";
-    case ERROR_BAD_ESCAPE:
-        return "bad escape";
     case ERROR_UNTERMINATED_STRING:
         return "unterminated string";
-    case ERROR_BAD_INTEGER:
-        return "bad integer";
-    case ERROR_INTEGER_RANGE:
-        return "integer out of range";
     case ERROR_UNBALANCED_FORM:
         return "unbalanced form";
     case ERROR_MALFORMED_FORM:

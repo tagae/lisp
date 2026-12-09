@@ -32,7 +32,6 @@ interpreter_headers := $(wildcard interpreter/*.h)
 interpreters := $(COMPILERS:%=build/%/interpreter)
 # Everything but main, which the checks written in C are linked with.
 library_sources := $(filter-out interpreter/main.c,$(interpreter_sources))
-lexer_checks := $(COMPILERS:%=build/%/check-lexer)
 object_checks := $(COMPILERS:%=build/%/check-object)
 reader_checks := $(COMPILERS:%=build/%/check-reader)
 eval_checks := $(COMPILERS:%=build/%/check-eval)
@@ -40,8 +39,8 @@ eval_checks := $(COMPILERS:%=build/%/check-eval)
 interpreter: $(interpreters)
 
 # What the tcc builds wait for it, when it is the one built from source.
-tcc_builds := $(filter build/tcc/%,$(interpreters) $(lexer_checks) $(object_checks) \
-	$(reader_checks) $(eval_checks))
+tcc_builds := $(filter build/tcc/%,$(interpreters) $(object_checks) $(reader_checks) \
+	$(eval_checks))
 
 ifeq ($(TCC),$(tcc_prefix)/bin/tcc)
 $(tcc_builds): $(TCC)
@@ -66,10 +65,6 @@ build/%/interpreter: $(interpreter_sources) $(interpreter_headers)
 	$(cc) $(CFLAGS) -o $@ $(interpreter_sources)
 
 # The checks of the interpreter's parts are C programs of their own.
-build/%/check-lexer: check/lexer.c $(library_sources) $(interpreter_headers)
-	mkdir -p $(dir $@)
-	$(cc) $(CFLAGS) -o $@ check/lexer.c $(library_sources)
-
 build/%/check-object: check/object.c $(library_sources) $(interpreter_headers)
 	mkdir -p $(dir $@)
 	$(cc) $(CFLAGS) -o $@ check/object.c $(library_sources)
@@ -92,9 +87,9 @@ plugin:
 check-plugin:
 	check/intellij
 
-test: interpreter $(lexer_checks) $(object_checks) $(reader_checks) $(eval_checks)
+test: interpreter $(object_checks) $(reader_checks) $(eval_checks)
 	check/interpreter $(interpreters)
-	set -e; for check in $(lexer_checks) $(object_checks) $(reader_checks) $(eval_checks); do \
+	set -e; for check in $(object_checks) $(reader_checks) $(eval_checks); do \
 		$$check; \
 	done
 	check/errors $(COMPILERS:%=build/%)

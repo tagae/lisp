@@ -1,10 +1,11 @@
 // The checks of the IntelliJ plugin that need no IDE window: its lexer and parser, run on their own
-// against what the interpreter does (see check/intellij, which builds the plugin and runs this).
+// against what the compiler does (see check/intellij, which builds the plugin and runs this).
 //
-// - The tokens of a few sources are what the lexer of the interpreter makes of them, and a lexer
-//   that starts in the middle of a source finds the same tokens as one that starts at its start.
-// - Every source of check/errors.table that the reader of the interpreter rejects, with status 10
-//   to 16, gets the error of that status, and no other source of the table gets any.
+// - The tokens of a few sources are as expected, and a lexer that starts in the middle of a source
+//   finds the same tokens as one that starts at its start.
+// - Every source of check/errors.table and check/compiler-errors.table that the reader of the
+//   compiler rejects, with status 10 to 16, gets the error of that status, and no other source of
+//   the tables gets any.
 // - Every .lisp file of the repository gets none.
 // - Every class that plugin.xml names exists.
 //
@@ -117,7 +118,11 @@ public class PluginCheck {
     }
 
     private static void checkTable(Path root) throws IOException {
-        for (String line : Files.readAllLines(root.resolve("check/errors.table"))) {
+        List<String> lines = new ArrayList<>();
+        for (String table : List.of("check/errors.table", "check/compiler-errors.table")) {
+            lines.addAll(Files.readAllLines(root.resolve(table)));
+        }
+        for (String line : lines) {
             int blank = line.indexOf(' ');
             int status = Integer.parseInt(line.substring(0, blank));
             String source = line.substring(blank + 1);

@@ -7,40 +7,73 @@
 #include <string.h>
 
 #include "error.h"
-#include "lexer.h"
 #include "reader.h"
 #include "symbol.h"
 
-static value read_form(struct lexer *lexer, struct token token, int depth);
+struct reader {
+    const unsigned char *cursor;
+    const unsigned char *end;
+};
 
-static enum error error_of(enum lex_error error)
+static int is_blank(unsigned char c)
 {
-    switch (error) {
-    case LEX_NON_ASCII:
-        return ERROR_NON_ASCII;
-    case LEX_BAD_ESCAPE:
-        return ERROR_BAD_ESCAPE;
-    case LEX_UNTERMINATED_STRING:
-        return ERROR_UNTERMINATED_STRING;
-    case LEX_BAD_INTEGER:
-        return ERROR_BAD_INTEGER;
-    case LEX_INTEGER_RANGE:
-        return ERROR_INTEGER_RANGE;
-    case LEX_OK: /* Not the error of an error token. */
-    case LEX_BAD_CHARACTER:
-        break;
-    }
-    return ERROR_BAD_CHARACTER;
+    return c == ' ' || c == '\t' || c == '\n' || c == '\r';
 }
 
-static struct token next_token(struct lexer *lexer)
+/* What ends a word, besides the end of the source. */
+static int ends_word(unsigned char c)
 {
-    struct token token = lexer_next(lexer);
+    return is_blank(c) || c == '(' || c == ')' || c == '\'' || c == '"' || c == ';';
+}
 
-    if (token.kind == TOKEN_ERROR) {
-        fail(error_of(token.error));
+static int is_digit(unsigned char c)
+{
+    return c >= '0' && c <= '9';
+}
+
+/* The value of a hexadecimal digit. What is not a digit counts as 0. */
+static uint64_t digit_value(unsigned char c)
+{
+    if (is_digit(c)) {
+        return (uint64_t)(c - '0');
     }
-    return token;
+    if (c >= 'a' && c <= 'f') {
+        return (uint64_t)(c - 'a' + 10);
+    }
+    if (c >= 'A' && c <= 'F') {
+        return (uint64_t)(c - 'A' + 10);
+    }
+    return 0;
+}
+
+/* Moves past blanks and comments, and gives whether anything is left. */
+static int skip_blanks(struct reader *reader)
+{
+    while (reader->cursor != reader->end) {
+        if (*reader->cursor == ';') {
+            while (reader->cursor != reader->end && *reader->cursor != '\n') {
+                reader->cursor++;
+            }
+        } else if (is_blank(*reader->cursor)) {
+            reader->cursor++;
+        } else {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Adds x at the end of the list from `head` to `tail`, which nothing else sees yet. */
+static void append(value *head, value *tail, value x)
+{
+    value pair = make_pair(x, NIL);
+
+    if (*head == NIL) {
+        *head = pair;
+    } else {
+        pair_set_rest(*tail, pair);
+    }
+    *tail = pair;
 }
 
 /* The depth one level further down. */
@@ -52,68 +85,129 @@ static int deeper(int depth)
     return depth + 1;
 }
 
-/* The forms up to a token of the kind `last`, as a list. A loop: a long list is not a deep one. */
-static value read_forms(struct lexer *lexer, enum token_kind last, int depth)
+/* A string, from just after its opening quote. */
+static value read_string(struct reader *reader)
 {
-    value head = NIL;
-    value tail = NIL;
-    struct token token;
+    const unsigned char *start = reader->cursor;
+    const unsigned char *p;
+    size_t length = 0;
+    unsigned char *out;
+    value string;
 
-    for (token = next_token(lexer); token.kind != last; token = next_token(lexer)) {
-        value pair = make_pair(read_form(lexer, token, depth), NIL);
-
-        if (head == NIL) {
-            head = pair;
-        } else {
-            pair_set_rest(tail, pair);
+    for (p = start; p != reader->end && *p != '"'; p++, length++) {
+        if (*p == '\\' && ++p == reader->end) {
+            break;
         }
-        tail = pair;
     }
-    return head;
-}
-
-static value read_quoted(struct lexer *lexer, int depth)
-{
-    value datum = read_form(lexer, next_token(lexer), depth);
-    value operands = make_pair(datum, NIL);
-
-    return make_pair(intern((const unsigned char *)"quote", 5), operands);
-}
-
-static value read_word(const struct token *token)
-{
-    if (token->length == 3 && memcmp(token->text, "nil", 3) == 0) {
-        return NIL;
+    if (p == reader->end) {
+        fail(ERROR_UNTERMINATED_STRING);
     }
-    return intern(token->text, token->length);
-}
-
-static value read_string(const struct token *token)
-{
-    value string = make_byte_object(TYPE_STRING, token->decoded_length);
-
-    token_decode_string(token, object_bytes(string));
+    reader->cursor = p + 1;
+    string = make_byte_object(TYPE_STRING, length);
+    out = object_bytes(string);
+    for (p = start; *p != '"'; p++) {
+        if (*p == '\\') {
+            p++;
+            *out++ = *p == 'n' ? '\n' : *p;
+        } else {
+            *out++ = *p;
+        }
+    }
     return string;
 }
 
-/* The form that starts with `token`. */
-static value read_form(struct lexer *lexer, struct token token, int depth)
+/* Does the word start like an integer: an optional sign, then a digit? */
+static int looks_like_integer(const unsigned char *p, const unsigned char *end)
 {
-    switch (token.kind) {
-    case TOKEN_OPEN:
-        return read_forms(lexer, TOKEN_CLOSE, deeper(depth));
-    case TOKEN_QUOTE:
-        return read_quoted(lexer, deeper(depth));
-    case TOKEN_SYMBOL:
-        return read_word(&token);
-    case TOKEN_INTEGER:
-        return make_fixnum((uint64_t)token.integer);
-    case TOKEN_STRING:
-        return read_string(&token);
-    case TOKEN_CLOSE:
-    case TOKEN_END:
-    case TOKEN_ERROR: /* next_token does not return one. */
+    if (p != end && (*p == '+' || *p == '-')) {
+        p++;
+    }
+    return p != end && is_digit(*p);
+}
+
+/* The integer that the word is. Its digits wrap, which only an integer out of range shows. */
+static value parse_integer(const unsigned char *p, const unsigned char *end)
+{
+    int negative = *p == '-';
+    uint64_t base = 10;
+    uint64_t magnitude = 0;
+
+    if (*p == '+' || *p == '-') {
+        p++;
+    }
+    if (end - p > 1 && p[0] == '0' && p[1] == 'x') {
+        base = 16;
+        p += 2;
+    }
+    for (; p != end; p++) {
+        magnitude = magnitude * base + digit_value(*p);
+    }
+    return make_fixnum(negative ? 0 - magnitude : magnitude);
+}
+
+/* A symbol, an integer or `nil`: the longest run of bytes that end no word. */
+static value read_word(struct reader *reader)
+{
+    const unsigned char *start = reader->cursor;
+    size_t length;
+
+    while (reader->cursor != reader->end && !ends_word(*reader->cursor)) {
+        reader->cursor++;
+    }
+    length = (size_t)(reader->cursor - start);
+    if (looks_like_integer(start, reader->cursor)) {
+        return parse_integer(start, reader->cursor);
+    }
+    if (length == 3 && memcmp(start, "nil", 3) == 0) {
+        return NIL;
+    }
+    return intern(start, length);
+}
+
+static value read_form(struct reader *reader, int depth);
+
+/* The forms up to `)`, from just after `(`. A loop: a long list is not a deep one. */
+static value read_list(struct reader *reader, int depth)
+{
+    value head = NIL;
+    value tail = NIL;
+
+    for (;;) {
+        if (!skip_blanks(reader)) {
+            fail(ERROR_UNBALANCED_FORM);
+        }
+        if (*reader->cursor == ')') {
+            reader->cursor++;
+            return head;
+        }
+        append(&head, &tail, read_form(reader, depth));
+    }
+}
+
+/* The form at the cursor, which is past blanks and comments and not at the end. */
+static value read_form(struct reader *reader, int depth)
+{
+    value datum;
+
+    switch (*reader->cursor) {
+    case '(':
+        reader->cursor++;
+        return read_list(reader, deeper(depth));
+    case ')':
         break;
+    case '\'':
+        reader->cursor++;
+        depth = deeper(depth);
+        if (!skip_blanks(reader)) {
+            break;
+        }
+        datum = read_form(reader, depth);
+        return make_pair(intern((const unsigned char *)"quote", 5), make_pair(datum, NIL));
+    case '"':
+        reader->cursor++;
+        return read_string(reader);
+    default:
+        return read_word(reader);
     }
     fail(ERROR_UNBALANCED_FORM);
     return NIL;
@@ -121,8 +215,15 @@ static value read_form(struct lexer *lexer, struct token token, int depth)
 
 value read_source(const unsigned char *source, size_t length)
 {
-    struct lexer lexer;
+    struct reader reader;
+    value head = NIL;
+    value tail = NIL;
 
-    lexer_init(&lexer, source, length);
-    return read_forms(&lexer, TOKEN_END, 0);
+    reader.cursor = source;
+    /* Adding to a null pointer is undefined, even when adding nothing. */
+    reader.end = length > 0 ? source + length : source;
+    while (skip_blanks(&reader)) {
+        append(&head, &tail, read_form(&reader, 0));
+    }
+    return head;
 }

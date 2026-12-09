@@ -3,9 +3,10 @@
  * compiled code, so that a failing program behaves identically on both sides. An error writes the
  * line `error: <message>` to stderr and exits: there is no recovery.
  *
- * Statuses below 30 are errors in the source itself, the others happen at run time. 18 and 19 (a
- * reserved name used as a variable, a second definition) are missing: the compiler checks for them,
- * and the interpreter does not.
+ * Statuses below 30 are errors in the source itself, the others happen at run time. Those that the
+ * compiler checks for and the interpreter does not are missing: 11, 12, 14 and 15 (a byte, an escape
+ * or an integer that Lisp-0 does not allow), 18 (a reserved name used as a variable) and 19 (a
+ * second definition). 10, a byte above 127, remains for the arguments of a program.
  */
 
 #ifndef ERROR_H
@@ -13,11 +14,7 @@
 
 enum error {
     ERROR_NON_ASCII = 10,
-    ERROR_BAD_CHARACTER = 11,
-    ERROR_BAD_ESCAPE = 12,
     ERROR_UNTERMINATED_STRING = 13,
-    ERROR_BAD_INTEGER = 14,
-    ERROR_INTEGER_RANGE = 15,
     ERROR_UNBALANCED_FORM = 16,
     ERROR_MALFORMED_FORM = 17,
     ERROR_UNBOUND_VARIABLE = 30,

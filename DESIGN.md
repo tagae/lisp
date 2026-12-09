@@ -332,7 +332,7 @@ Mutation exists only in two explicit places:
 Variables never change: a global keeps the value of its `def`.
 
 **Strings.** A string is an immutable sequence of bytes, each in 0–127.
-Indexing gives a fixnum. Lisp-0 source is ASCII: both readers reject any byte
+Indexing gives a fixnum. Lisp-0 source is ASCII: the compiler rejects any byte
 above 127, so the full language is free to decide what a character is.
 
 **Source text.** Anywhere in a source file, comments and strings included, a
@@ -463,11 +463,13 @@ wrong in the source itself:
 | 19     | `already defined`        | `def` of a defined name                           |
 
 The compiler rejects all of them before anything runs. **The interpreter
-checks only what reading and taking a form apart reveal**: errors 10 to 16,
-and a special form with a part missing, one too many, or something else where a
-name or a list belongs. The rest of 17, and 18 and 19, need code of their own,
-and the interpreter leaves them out: under the interpreter a program that makes
-one of them is undefined. The bootstrap never runs one, because stage 1
+checks only what it cannot read on or take a form apart without**: a string or
+a list that the file ends in (13 and 16), a stray `)` or a lone `'` (16), and a
+special form with a part missing, one too many, or something else where a name
+or a list belongs (17). The rest need code of their own, and the interpreter
+leaves them out: a byte, an escape or an integer that Lisp-0 does not allow (10
+to 12, 14 and 15), the rest of 17, and 18 and 19. Under the interpreter a
+program that makes one of them is undefined. The bootstrap never runs one, because stage 1
 compiles everything that the interpreter runs, and the compiler rejects it
 there. The differential corpus therefore tests these errors against lc1 alone.
 
@@ -648,7 +650,8 @@ in compiled code, never here, however little C they would take.
 - **No optimization.** A variable is looked up by walking the environment
   frames each time. If stage 1 is too slow, the compiler's source changes.
 - **A reader for Lisp-0 only**: parentheses, `'`, symbols, integers, strings
-  and comments.
+  and comments, with no check of the bytes, escapes and integers that Lisp-0
+  allows.
 - **Nine special forms and about thirty-five primitives**, of fixed arity.
 - **Nothing that Lisp-0 code can do.** No list library, no string comparison,
   no hash tables: these are in the prelude.

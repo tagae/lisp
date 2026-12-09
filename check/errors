@@ -38,11 +38,7 @@ for build; do
         expect "$status" "$message" fail "$status"
     done <<END
 10 non-ASCII byte
-11 bad character
-12 bad escape
 13 unterminated string
-14 bad integer
-15 integer out of range
 16 unbalanced form
 17 malformed special form
 30 unbound variable
@@ -67,15 +63,12 @@ END
     for source in ')' 'a)' '(' '(a (b)' "'" "(')" "a '"; do
         expect 16 'unbalanced form' read "$source"
     done
-    expect 10 'non-ASCII byte' read "$(printf '(a \303\251')"
-    expect 11 'bad character' read '[a]'
-    expect 12 'bad escape' read '"\t"'
-    expect 13 'unterminated string' read '(a "b)'
-    expect 14 'bad integer' read '(1+ 2)'
-    expect 15 'integer out of range' read '1152921504606846976'
+    for source in '(a "b)' '"' '"abc\' '"abc\"'; do
+        expect 13 'unterminated string' read "$source"
+    done
     # The first error in the source is the one reported.
-    expect 16 'unbalanced form' read ') ['
-    expect 11 'bad character' read '( ['
+    expect 16 'unbalanced form' read ') "'
+    expect 13 'unterminated string' read '( "'
     # One level more than the reader allows.
     expect 38 'stack overflow' nest-lists 10001
     expect 38 'stack overflow' nest-quotes 10001
