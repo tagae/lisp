@@ -1,12 +1,22 @@
-; The assembler: ARM64 instructions into a buffer of code, with labels for what is not known yet,
-; and the writing of numbers as bytes, which the file writers use too.
+; The assembler: ARM64 instructions as values, the assembling of them into bytes, with labels for
+; what is not known yet, and the writing of numbers as bytes, which the file writers use too.
 ;
-; An assembly holds the code, the data and the fixups. A label is a place in the code or in the
-; data. An instruction that refers to a label is emitted with that field zero, and `link!` fills it
-; in once the addresses of code and data are known. Code reaches data relative to its own address,
-; so it runs wherever it is loaded, as long as the data keeps its distance from it.
+; Code is a fragment, which is one of:
 ;
-; An instruction is 4 bytes, so it fits a fixnum. No full 64-bit word is ever formed as one.
+; - `nil`, which is no code
+; - an instruction, as its word: 4 bytes, so it fits a fixnum
+; - a list of fragments, which follow each other
+; - a label, which marks the place of what follows it
+; - a reference: an instruction that refers to a label, `(kind label word)`, where the word has the
+;   field for the label zero
+; - data, `(data label alignment bytes)`, which goes to the data wherever it is in the code
+;
+; The function of an instruction gives its fragment and changes nothing, so code is put together
+; with `list`. `assemble` lays the code and the data out, and `link` fills in the references once
+; their addresses are known. Code reaches data relative to its own address, so it runs wherever it
+; is loaded, as long as the data keeps its distance from it.
+;
+; No full 64-bit word is ever formed as one fixnum.
 
 ; A fault of the compiler, not of the program that it compiles.
 (def panic
@@ -16,7 +26,7 @@
         (print-error "\n")
         (exit 70))))
 
-; Numbers as bytes, least significant first.
+; Numbers as bytes, least significant first, at the end of a buffer.
 
 (def emit-16!
   (fn (buffer n)
@@ -42,61 +52,40 @@
   (fn (buffer alignment)
     (emit-zeros! buffer (- (align-up (buffer-length buffer) alignment) (buffer-length buffer)))))
 
+; The 32-bit number at `at` in a bytevector.
 (def read-32
-  (fn (buffer at)
-    (bit-or (bit-or (buffer-get buffer at)
-                    (shift-left (buffer-get buffer (+ at 1)) 8))
-            (bit-or (shift-left (buffer-get buffer (+ at 2)) 16)
-                    (shift-left (buffer-get buffer (+ at 3)) 24)))))
+  (fn (bytes at)
+    (bit-or (bit-or (bytes-get bytes at)
+                    (shift-left (bytes-get bytes (+ at 1)) 8))
+            (bit-or (shift-left (bytes-get bytes (+ at 2)) 16)
+                    (shift-left (bytes-get bytes (+ at 3)) 24)))))
 (def patch-32!
-  (fn (buffer at n)
-    (do (buffer-set! buffer at (bit-and n 255))
-        (buffer-set! buffer (+ at 1) (bit-and (shift-right n 8) 255))
-        (buffer-set! buffer (+ at 2) (bit-and (shift-right n 16) 255))
-        (buffer-set! buffer (+ at 3) (bit-and (shift-right n 24) 255)))))
+  (fn (bytes at n)
+    (do (bytes-set! bytes at (bit-and n 255))
+        (bytes-set! bytes (+ at 1) (bit-and (shift-right n 8) 255))
+        (bytes-set! bytes (+ at 2) (bit-and (shift-right n 16) 255))
+        (bytes-set! bytes (+ at 3) (bit-and (shift-right n 24) 255)))))
 
-; Assemblies and labels.
+; Labels and data.
 
-; A vector of the code, the data and the fixups.
-(def assembly
-  (fn ()
-    (let ((new (vector 3)))
-      (do (vector-set! new 0 (buffer))
-          (vector-set! new 1 (buffer))
-          new))))
-(def assembly-code (fn (assembly) (vector-get assembly 0)))
-(def assembly-data (fn (assembly) (vector-get assembly 1)))
-
-; A vector of `code` or `data`, and the offset there. Both are `nil` until the label is placed.
+; A vector of `code` or `data`, and the offset there. Both are `nil` until the code that holds the
+; label is assembled, which places it once and for all.
 (def label (fn () (vector 2)))
 
-(def place-in!
-  (fn (label section offset)
-    (do (if (vector-get label 0) (panic "a label is placed twice"))
-        (vector-set! label 0 section)
-        (vector-set! label 1 offset))))
-; At the next instruction, or at the next byte of data.
-(def place!
-  (fn (assembly label) (place-in! label 'code (buffer-length (assembly-code assembly)))))
-(def place-data!
-  (fn (assembly label) (place-in! label 'data (buffer-length (assembly-data assembly)))))
+(def data (fn (label alignment bytes) (list 'data label alignment bytes)))
+
+; A word of data that holds `n`.
+(def data-word
+  (fn (label n)
+    (let ((word (buffer)))
+      (do (emit-64! word n)
+          (data label 8 (buffer->bytes word))))))
 
 ; Instructions. A register is its number, from 0 to 31. Number 31 is the zero register in the
 ; operations between registers, and the stack pointer as the base of a load or a store and in an
 ; addition or a subtraction of an immediate.
 
-(def instruction!
-  (fn (assembly word) (emit-32! (assembly-code assembly) word)))
-
-; A fixup is a vector of its kind, the offset of the instruction and the label.
-(def instruction-to!
-  (fn (assembly kind label word)
-    (let ((fixup (vector 3)))
-      (do (vector-set! fixup 0 kind)
-          (vector-set! fixup 1 (buffer-length (assembly-code assembly)))
-          (vector-set! fixup 2 label)
-          (vector-set! assembly 2 (pair fixup (vector-get assembly 2)))
-          (instruction! assembly word)))))
+(def reference (fn (kind label word) (list kind label word)))
 
 ; The operand, which must fit in an unsigned field of so many bits.
 (def field
@@ -114,182 +103,161 @@
           (panic "an operand is out of reach")))))
 
 ; Constants. `halfword` says which 16 bits of the register, from 0 to 3.
-(def move-wide!
-  (fn (assembly opcode register immediate halfword)
-    (instruction! assembly
-                  (+ (+ opcode (shift-left (field halfword 2) 21))
-                     (+ (shift-left (field immediate 16) 5) register)))))
+(def move-wide
+  (fn (opcode register immediate halfword)
+    (+ (+ opcode (shift-left (field halfword 2) 21))
+       (+ (shift-left (field immediate 16) 5) register))))
 ; Sets the register to the immediate, shifted into its halfword, and the rest to zero.
 ;   movz x<register>, #<immediate>, lsl #<16 * halfword>
-(def movz!
-  (fn (assembly register immediate halfword)
-    (move-wide! assembly 0xD2800000 register immediate halfword)))
+(def movz
+  (fn (register immediate halfword) (move-wide 0xD2800000 register immediate halfword)))
 ; Sets one halfword of the register, and keeps the rest.
 ;   movk x<register>, #<immediate>, lsl #<16 * halfword>
-(def movk!
-  (fn (assembly register immediate halfword)
-    (move-wide! assembly 0xF2800000 register immediate halfword)))
+(def movk
+  (fn (register immediate halfword) (move-wide 0xF2800000 register immediate halfword)))
 
 ; Between registers: target = left op right.
-(def registers!
-  (fn (assembly opcode target left right)
-    (instruction! assembly
-                  (+ (+ opcode (shift-left right 16)) (+ (shift-left left 5) target)))))
+(def registers
+  (fn (opcode target left right)
+    (+ (+ opcode (shift-left right 16)) (+ (shift-left left 5) target))))
 ;   add x<target>, x<left>, x<right>
-(def add! (fn (assembly target left right) (registers! assembly 0x8B000000 target left right)))
+(def add (fn (target left right) (registers 0x8B000000 target left right)))
 ;   sub x<target>, x<left>, x<right>
-(def subtract! (fn (assembly target left right) (registers! assembly 0xCB000000 target left right)))
+(def subtract (fn (target left right) (registers 0xCB000000 target left right)))
 ; Sets the flags from left - right, and keeps no result.
 ;   cmp x<left>, x<right>
-(def compare! (fn (assembly left right) (registers! assembly 0xEB000000 31 left right)))
+(def compare (fn (left right) (registers 0xEB000000 31 left right)))
 ;   and x<target>, x<left>, x<right>
-(def and! (fn (assembly target left right) (registers! assembly 0x8A000000 target left right)))
+(def bitwise-and (fn (target left right) (registers 0x8A000000 target left right)))
 ;   orr x<target>, x<left>, x<right>
-(def or! (fn (assembly target left right) (registers! assembly 0xAA000000 target left right)))
+(def bitwise-or (fn (target left right) (registers 0xAA000000 target left right)))
 ;   mov x<target>, x<source>
-(def move! (fn (assembly target source) (or! assembly target 31 source)))
+(def move (fn (target source) (bitwise-or target 31 source)))
 ;   mul x<target>, x<left>, x<right>
-(def multiply! (fn (assembly target left right) (registers! assembly 0x9B007C00 target left right)))
+(def multiply (fn (target left right) (registers 0x9B007C00 target left right)))
 ;   sdiv x<target>, x<left>, x<right>
-(def divide! (fn (assembly target left right) (registers! assembly 0x9AC00C00 target left right)))
+(def divide (fn (target left right) (registers 0x9AC00C00 target left right)))
 ; target = from - left * right
 ;   msub x<target>, x<left>, x<right>, x<from>
-(def multiply-subtract!
-  (fn (assembly target left right from)
-    (registers! assembly (+ 0x9B008000 (shift-left from 10)) target left right)))
+(def multiply-subtract
+  (fn (target left right from)
+    (registers (+ 0x9B008000 (shift-left from 10)) target left right)))
 ;   lsl x<target>, x<source>, x<count>
-(def shift-left-register!
-  (fn (assembly target source count) (registers! assembly 0x9AC02000 target source count)))
+(def shift-left-register
+  (fn (target source count) (registers 0x9AC02000 target source count)))
 ; Keeps the sign.
 ;   asr x<target>, x<source>, x<count>
-(def shift-right-register!
-  (fn (assembly target source count) (registers! assembly 0x9AC02800 target source count)))
+(def shift-right-register
+  (fn (target source count) (registers 0x9AC02800 target source count)))
 
 ; target = left if the condition holds, and else right.
 ;   csel x<target>, x<left>, x<right>, <condition>
-(def select!
-  (fn (assembly target left right condition)
-    (registers! assembly (+ 0x9A800000 (shift-left (field condition 4) 12)) target left right)))
+(def select
+  (fn (target left right condition)
+    (registers (+ 0x9A800000 (shift-left (field condition 4) 12)) target left right)))
 
 ; Shifts by a constant, and the extraction of bits, which are all moves of a field of bits.
-(def bit-field!
-  (fn (assembly opcode target source rotate last)
-    (instruction! assembly
-                  (+ (+ opcode (+ (shift-left (field rotate 6) 16) (shift-left (field last 6) 10)))
-                     (+ (shift-left source 5) target)))))
+(def bit-field
+  (fn (opcode target source rotate last)
+    (+ (+ opcode (+ (shift-left (field rotate 6) 16) (shift-left (field last 6) 10)))
+       (+ (shift-left source 5) target))))
 ;   lsl x<target>, x<source>, #<count>
-(def shift-left!
-  (fn (assembly target source count)
-    (bit-field! assembly 0xD3400000 target source (remainder (- 64 count) 64) (- 63 count))))
+(def shift-left-immediate
+  (fn (target source count)
+    (bit-field 0xD3400000 target source (remainder (- 64 count) 64) (- 63 count))))
 ;   lsr x<target>, x<source>, #<count>
-(def shift-right!
-  (fn (assembly target source count) (bit-field! assembly 0xD3400000 target source count 63)))
+(def shift-right-immediate
+  (fn (target source count) (bit-field 0xD3400000 target source count 63)))
 ; Keeps the sign.
 ;   asr x<target>, x<source>, #<count>
-(def shift-right-signed!
-  (fn (assembly target source count) (bit-field! assembly 0x93400000 target source count 63)))
+(def shift-right-signed-immediate
+  (fn (target source count) (bit-field 0x93400000 target source count 63)))
 ; The low `width` bits of the source.
 ;   ubfx x<target>, x<source>, #0, #<width>
-(def low-bits!
-  (fn (assembly target source width)
-    (bit-field! assembly 0xD3400000 target source 0 (- width 1))))
+(def low-bits
+  (fn (target source width) (bit-field 0xD3400000 target source 0 (- width 1))))
 
-(def with-immediate!
-  (fn (assembly opcode target source immediate)
-    (instruction! assembly
-                  (+ (+ opcode (shift-left (field immediate 12) 10))
-                     (+ (shift-left source 5) target)))))
+(def with-immediate
+  (fn (opcode target source immediate)
+    (+ (+ opcode (shift-left (field immediate 12) 10))
+       (+ (shift-left source 5) target))))
 ;   add x<target>, x<source>, #<immediate>
-(def add-immediate!
-  (fn (assembly target source immediate)
-    (with-immediate! assembly 0x91000000 target source immediate)))
+(def add-immediate
+  (fn (target source immediate) (with-immediate 0x91000000 target source immediate)))
 ;   sub x<target>, x<source>, #<immediate>
-(def subtract-immediate!
-  (fn (assembly target source immediate)
-    (with-immediate! assembly 0xD1000000 target source immediate)))
+(def subtract-immediate
+  (fn (target source immediate) (with-immediate 0xD1000000 target source immediate)))
 ; Sets the flags from the register minus the immediate, and keeps no result.
 ;   cmp x<register>, #<immediate>
-(def compare-immediate!
-  (fn (assembly register immediate) (with-immediate! assembly 0xF1000000 31 register immediate)))
+(def compare-immediate
+  (fn (register immediate) (with-immediate 0xF1000000 31 register immediate)))
 ; Subtracts and sets the flags.
 ;   subs x<target>, x<source>, #<immediate>
-(def subtract-immediate-flags!
-  (fn (assembly target source immediate)
-    (with-immediate! assembly 0xF1000000 target source immediate)))
+(def subtract-immediate-flags
+  (fn (target source immediate) (with-immediate 0xF1000000 target source immediate)))
 
 ; Loads and stores, at the address in `base` plus an offset in bytes.
 
 ; With a signed offset of 9 bits. `mode` is 0 for the plain form, 1 to add the offset to the base
 ; afterwards and 3 to add it before.
-(def unscaled!
-  (fn (assembly opcode register base offset mode)
-    (instruction! assembly
-                  (+ (+ opcode (+ (shift-left (signed-field offset 9) 12) (shift-left mode 10)))
-                     (+ (shift-left base 5) register)))))
+(def unscaled
+  (fn (opcode register base offset mode)
+    (+ (+ opcode (+ (shift-left (signed-field offset 9) 12) (shift-left mode 10)))
+       (+ (shift-left base 5) register))))
 
 ; A word: an offset from -256 to 255, or a multiple of 8 up to 32760.
-(def word-access!
-  (fn (assembly scaled unscaled register base offset)
+(def word-access
+  (fn (scaled unscaled-opcode register base offset)
     (if (and (>= offset 0) (identical? (remainder offset 8) 0))
-        (with-immediate! assembly scaled register base (quotient offset 8))
-        (unscaled! assembly unscaled register base offset 0))))
+        (with-immediate scaled register base (quotient offset 8))
+        (unscaled unscaled-opcode register base offset 0))))
 ;   ldr x<register>, [x<base>, #<offset>]     (ldur if the offset is negative or not a multiple of 8)
-(def load!
-  (fn (assembly register base offset)
-    (word-access! assembly 0xF9400000 0xF8400000 register base offset)))
+(def load
+  (fn (register base offset) (word-access 0xF9400000 0xF8400000 register base offset)))
 ;   str x<register>, [x<base>, #<offset>]     (stur if the offset is negative or not a multiple of 8)
-(def store!
-  (fn (assembly register base offset)
-    (word-access! assembly 0xF9000000 0xF8000000 register base offset)))
+(def store
+  (fn (register base offset) (word-access 0xF9000000 0xF8000000 register base offset)))
 ; Stores and then or before moves the base: the pushes and pops of a stack.
 ;   str x<register>, [x<base>, #<offset>]!
-(def store-moving-first!
-  (fn (assembly register base offset) (unscaled! assembly 0xF8000000 register base offset 3)))
+(def store-moving-first
+  (fn (register base offset) (unscaled 0xF8000000 register base offset 3)))
 ;   ldr x<register>, [x<base>], #<offset>
-(def load-moving-after!
-  (fn (assembly register base offset) (unscaled! assembly 0xF8400000 register base offset 1)))
+(def load-moving-after
+  (fn (register base offset) (unscaled 0xF8400000 register base offset 1)))
 ;   str x<register>, [x<base>], #<offset>
-(def store-moving-after!
-  (fn (assembly register base offset) (unscaled! assembly 0xF8000000 register base offset 1)))
+(def store-moving-after
+  (fn (register base offset) (unscaled 0xF8000000 register base offset 1)))
 
 ; A byte: an offset from -256 to 4095.
-(def byte-access!
-  (fn (assembly scaled unscaled register base offset)
+(def byte-access
+  (fn (scaled unscaled-opcode register base offset)
     (if (>= offset 0)
-        (with-immediate! assembly scaled register base offset)
-        (unscaled! assembly unscaled register base offset 0))))
+        (with-immediate scaled register base offset)
+        (unscaled unscaled-opcode register base offset 0))))
 ; Loads a byte and clears the rest of the register.
 ;   ldrb w<register>, [x<base>, #<offset>]    (ldurb if the offset is negative)
-(def load-byte!
-  (fn (assembly register base offset)
-    (byte-access! assembly 0x39400000 0x38400000 register base offset)))
+(def load-8
+  (fn (register base offset) (byte-access 0x39400000 0x38400000 register base offset)))
 ; Stores the low byte of the register.
 ;   strb w<register>, [x<base>, #<offset>]    (sturb if the offset is negative)
-(def store-byte!
-  (fn (assembly register base offset)
-    (byte-access! assembly 0x39000000 0x38000000 register base offset)))
+(def store-8
+  (fn (register base offset) (byte-access 0x39000000 0x38000000 register base offset)))
 
 ;   svc #<immediate>
-(def supervisor-call!
-  (fn (assembly immediate)
-    (instruction! assembly (+ 0xD4000001 (shift-left (field immediate 16) 5)))))
+(def supervisor-call (fn (immediate) (+ 0xD4000001 (shift-left (field immediate 16) 5))))
 
 ; Branches and calls.
 
 ;   b <label>
-(def branch!
-  (fn (assembly label) (instruction-to! assembly 'branch label 0x14000000)))
+(def branch (fn (label) (reference 'branch label 0x14000000)))
 ;   bl <label>
-(def call!
-  (fn (assembly label) (instruction-to! assembly 'branch label 0x94000000)))
+(def call (fn (label) (reference 'branch label 0x94000000)))
 ;   br x<register>
-(def jump-register!
-  (fn (assembly register) (instruction! assembly (+ 0xD61F0000 (shift-left register 5)))))
+(def jump-register (fn (register) (+ 0xD61F0000 (shift-left register 5))))
 ;   blr x<register>
-(def call-register!
-  (fn (assembly register) (instruction! assembly (+ 0xD63F0000 (shift-left register 5)))))
+(def call-register (fn (register) (+ 0xD63F0000 (shift-left register 5))))
 ;   ret
-(def return! (fn (assembly) (instruction! assembly 0xD65F03C0)))
+(def return (fn () 0xD65F03C0))
 
 ; Conditions on the flags. `unsigned-` ones compare as unsigned numbers.
 (def condition-equal 0)
@@ -305,34 +273,76 @@
 
 ; Conditional branches reach 1 MB, so they go to labels of the same function only.
 ;   b.<condition> <label>
-(def branch-if!
-  (fn (assembly condition label)
-    (instruction-to! assembly 'conditional-branch label (+ 0x54000000 (field condition 4)))))
+(def branch-if
+  (fn (condition label)
+    (reference 'conditional-branch label (+ 0x54000000 (field condition 4)))))
 ;   cbz x<register>, <label>
-(def branch-if-zero!
-  (fn (assembly register label)
-    (instruction-to! assembly 'conditional-branch label (+ 0xB4000000 register))))
+(def branch-if-zero
+  (fn (register label) (reference 'conditional-branch label (+ 0xB4000000 register))))
 ;   cbnz x<register>, <label>
-(def branch-if-not-zero!
-  (fn (assembly register label)
-    (instruction-to! assembly 'conditional-branch label (+ 0xB5000000 register))))
+(def branch-if-not-zero
+  (fn (register label) (reference 'conditional-branch label (+ 0xB5000000 register))))
 ; Over the next instruction: what is far away is reached by an unconditional branch after these.
 ;   b.<condition> .+8
-(def skip-if!
-  (fn (assembly condition) (instruction! assembly (+ 0x54000040 (field condition 4)))))
+(def skip-if (fn (condition) (+ 0x54000040 (field condition 4))))
 ;   cbz x<register>, .+8
-(def skip-if-zero!
-  (fn (assembly register) (instruction! assembly (+ 0xB4000040 register))))
+(def skip-if-zero (fn (register) (+ 0xB4000040 register)))
 ;   cbnz x<register>, .+8
-(def skip-if-not-zero!
-  (fn (assembly register) (instruction! assembly (+ 0xB5000040 register))))
+(def skip-if-not-zero (fn (register) (+ 0xB5000040 register)))
 
 ; Puts the address of the label in the register: the page it is on (`adrp`), then its place there.
-(def address!
-  (fn (assembly register label)
-    (do (instruction-to! assembly 'page label (+ 0x90000000 register))
-        (instruction-to! assembly 'page-offset label
-                         (+ 0x91000000 (+ (shift-left register 5) register))))))
+(def address
+  (fn (register label)
+    (list (reference 'page label (+ 0x90000000 register))
+          (reference 'page-offset label (+ 0x91000000 (+ (shift-left register 5) register))))))
+
+; Assembling.
+
+(def place!
+  (fn (label section offset)
+    (do (if (vector-get label 0) (panic "a label is placed twice"))
+        (vector-set! label 0 section)
+        (vector-set! label 1 offset))))
+
+(def lay-out-data!
+  (fn (label alignment bytes data)
+    (do (align! data alignment)
+        (place! label 'data (buffer-length data))
+        (buffer-add-bytes! data bytes))))
+
+; Lays out a fragment at the end of the code and of the data, and gives the references that it
+; holds, each with its offset in the code, in front of those in `references`.
+(def lay-out
+  (fn (fragment code data references)
+    (cond ((not fragment) references)
+          ((integer? fragment) (do (emit-32! code fragment) references))
+          ((not (pair? fragment))
+           (do (place! fragment 'code (buffer-length code))
+               references))
+          ((identical? (first fragment) 'data)
+           (do (lay-out-data! (second fragment) (third fragment) (third (rest fragment)) data)
+               references))
+          ((symbol? (first fragment))
+           (let ((offset (buffer-length code)))
+             (do (emit-32! code (third fragment))
+                 (pair (pair offset fragment) references))))
+          (t (lay-out-all fragment code data references)))))
+(def lay-out-all
+  (fn (fragments code data references)
+    (if fragments
+        (lay-out-all (rest fragments) code data (lay-out (first fragments) code data references))
+        references)))
+
+; The assembly of a fragment: its code and its data, as bytevectors, and the references in the code.
+; It places the labels of the fragment, which can therefore be assembled only once.
+(def assemble
+  (fn (fragment)
+    (let ((code (buffer))
+          (data (buffer)))
+      (let ((references (lay-out fragment code data nil)))
+        (list (buffer->bytes code) (buffer->bytes data) references)))))
+(def assembly-code (fn (assembly) (first assembly)))
+(def assembly-data (fn (assembly) (second assembly)))
 
 ; Linking.
 
@@ -343,7 +353,7 @@
           (t (panic "a label is not placed")))))
 
 ; What to add to the instruction at address `at` for it to refer to `target`.
-(def reference
+(def reference-bits
   (fn (kind at target)
     (cond ((identical? kind 'branch)
            (signed-field (shift-right (- target at) 2) 26))
@@ -355,17 +365,24 @@
                 (shift-left (shift-right pages 2) 5))))
           (t (shift-left (bit-and target 0xFFF) 10)))))
 
-(def link-fixups!
-  (fn (code fixups code-address data-address)
-    (if fixups
-        (let ((kind (vector-get (first fixups) 0))
-              (offset (vector-get (first fixups) 1))
-              (target (label-address (vector-get (first fixups) 2) code-address data-address)))
-          (do (patch-32! code offset
-                         (+ (read-32 code offset) (reference kind (+ code-address offset) target)))
-              (link-fixups! code (rest fixups) code-address data-address))))))
+; Each reference is its offset, its kind, its label and its word.
+(def link-references!
+  (fn (code references code-address data-address)
+    (if references
+        (let ((offset (first (first references)))
+              (kind (second (first references)))
+              (target (label-address (third (first references)) code-address data-address)))
+          (do (patch-32! code
+                         offset
+                         (+ (read-32 code offset)
+                            (reference-bits kind (+ code-address offset) target)))
+              (link-references! code (rest references) code-address data-address))))))
 
-; Fills in the references, for code and data loaded at these addresses. To be done once.
-(def link!
+; The code of the assembly, with its references filled in, for code and data loaded at these
+; addresses.
+(def link
   (fn (assembly code-address data-address)
-    (link-fixups! (assembly-code assembly) (vector-get assembly 2) code-address data-address)))
+    (let ((code (bytes (bytes-length (assembly-code assembly)))))
+      (do (bytes-copy! (assembly-code assembly) code 0 (bytes-length code))
+          (link-references! code (third assembly) code-address data-address)
+          code))))

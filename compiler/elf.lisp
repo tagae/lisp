@@ -1,4 +1,4 @@
-; The ELF writer: a static executable for arm64 Linux, from a linked assembly. No object files, no
+; The ELF writer: a static executable for arm64 Linux, from an assembly. No object files, no
 ; sections, no interpreter and no libraries.
 ;
 ; Two segments are loaded: the headers and the code, readable and executable, from the start of the
@@ -46,25 +46,25 @@
         (emit-64! file length)
         (emit-64! file alignment))))
 
-; The executable, as a bytevector. It links the assembly, which can therefore be written only once.
+; The executable of an assembly, as a bytevector.
 (def elf-executable
   (fn (assembly)
-    (let ((code (assembly-code assembly))
-          (data (assembly-data assembly))
+    (let ((data (assembly-data assembly))
           (file (buffer)))
-      (let ((text-length (+ elf-code-offset (buffer-length code))))
+      (let ((text-length (+ elf-code-offset (bytes-length (assembly-code assembly)))))
         (let ((data-offset (align-up text-length elf-alignment)))
-          (do (link! assembly (+ elf-base elf-code-offset) (+ elf-base data-offset))
-              (elf-header! file (+ elf-base elf-code-offset))
+          (do (elf-header! file (+ elf-base elf-code-offset))
               ; Loaded, readable and executable: PT_LOAD, R and X.
               (elf-program-header! file 1 5 0 elf-base text-length elf-alignment)
               ; Loaded, readable and writable.
               (elf-program-header! file 1 6 data-offset (+ elf-base data-offset)
-                                   (buffer-length data) elf-alignment)
+                                   (bytes-length data) elf-alignment)
               ; PT_GNU_STACK: the stack is readable and writable.
               (elf-program-header! file 0x6474E551 6 0 0 0 16)
               (emit-zeros! file (- elf-code-offset (buffer-length file)))
-              (buffer-add-bytes! file (buffer->bytes code))
+              (buffer-add-bytes!
+                file
+                (link assembly (+ elf-base elf-code-offset) (+ elf-base data-offset)))
               (emit-zeros! file (- data-offset (buffer-length file)))
-              (buffer-add-bytes! file (buffer->bytes data))
+              (buffer-add-bytes! file data)
               (buffer->bytes file)))))))

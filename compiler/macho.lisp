@@ -1,5 +1,4 @@
-; The Mach-O writer: an executable for arm64 macOS, from a linked assembly, with no help from any
-; tool.
+; The Mach-O writer: an executable for arm64 macOS, from an assembly, with no help from any tool.
 ;
 ; The file is three segments, each aligned to the 16 KB pages of the machine, after the 4 GB
 ; __PAGEZERO that catches null pointers and takes no room in the file:
@@ -263,26 +262,23 @@
 (def pad-to!
   (fn (buffer end) (emit-zeros! buffer (- end (buffer-length buffer)))))
 
-; The executable, as a bytevector. It links the assembly, which can therefore be written only once.
+; The executable of an assembly, as a bytevector.
 (def macho-executable
   (fn (assembly)
-    (let ((code (assembly-code assembly))
-          (data (assembly-data assembly)))
-      (let ((commands-length
-              (buffer-length (load-commands (macho-layout 0 0 0)))))
-        (let ((layout (macho-layout (align-up (+ 32 commands-length) 16)
-                                    (buffer-length code)
-                                    (buffer-length data)))
-              (file (buffer)))
-          (do (link! assembly
-                     (+ macho-base (code-offset-of layout))
-                     (+ macho-base (text-length-of layout)))
-              (header! file commands-length)
-              (buffer-add-bytes! file (buffer->bytes (load-commands layout)))
-              (pad-to! file (code-offset-of layout))
-              (buffer-add-bytes! file (buffer->bytes code))
-              (pad-to! file (text-length-of layout))
-              (buffer-add-bytes! file (buffer->bytes data))
-              (pad-to! file (linkedit-of layout))
-              (sign! file layout)
-              (buffer->bytes file)))))))
+    (let ((data (assembly-data assembly))
+          (commands-length (buffer-length (load-commands (macho-layout 0 0 0)))))
+      (let ((layout (macho-layout (align-up (+ 32 commands-length) 16)
+                                  (bytes-length (assembly-code assembly))
+                                  (bytes-length data)))
+            (file (buffer)))
+        (do (header! file commands-length)
+            (buffer-add-bytes! file (buffer->bytes (load-commands layout)))
+            (pad-to! file (code-offset-of layout))
+            (buffer-add-bytes! file (link assembly
+                                          (+ macho-base (code-offset-of layout))
+                                          (+ macho-base (text-length-of layout))))
+            (pad-to! file (text-length-of layout))
+            (buffer-add-bytes! file data)
+            (pad-to! file (linkedit-of layout))
+            (sign! file layout)
+            (buffer->bytes file))))))

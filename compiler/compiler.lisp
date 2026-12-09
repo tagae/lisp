@@ -24,14 +24,13 @@
 ; The executable, as a bytevector, of the forms of a program, which have passed the checks.
 (def compile-program
   (fn (target forms)
-    (do (begin-program! target)
-        (emit-start-up!)
-        (generate-top-level (map primitive-definition inline-primitives))
-        (generate-top-level forms)
-        (emit-exit!)
-        (generate-pending)
-        (emit-routines!)
-        (if (macos?) (macho-executable asm) (elf-executable asm)))))
+    (let ((program (append (map primitive-definition inline-primitives) forms)))
+      (do (begin-program! target program)
+          (let ((assembly (assemble (list (emit-start-up)
+                                          (map generate-top-level program)
+                                          (emit-exit)
+                                          (emit-routines)))))
+            (if (macos?) (macho-executable assembly) (elf-executable assembly)))))))
 
 (def read-files
   (fn (paths forms)

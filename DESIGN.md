@@ -328,11 +328,11 @@ they are an error.
 is accumulated in a bytevector and converted once, by `bytes->string`.
 Mutation exists only in two explicit places:
 
-- bytevectors, which are mutable buffers of bytes (the assembler writes into
-  one and patches fixups in it);
+- bytevectors, which are mutable buffers of bytes (the assembler lays code out
+  in one, and linking fills in the references in a copy of it);
 - vectors, which are mutable buffers of values (the compiler's tables are
-  built on them and on bytevectors, and its state is in vectors of one
-  element).
+  built on them and on bytevectors, a label is a vector that assembling fills
+  in once, and the target is in a vector of one element).
 
 Variables never change: a global keeps the value of its `def`.
 
@@ -797,9 +797,12 @@ SHA-256: a 32-bit rotation masks before it shifts left, since
 
 ## Code generation notes
 
-- ARM64 instructions are uniform 4-byte bitfield encodings, so the assembler is
-  an emitter over a bytevector plus a fixup list, with about 25 instruction
-  encoders.
+- **Code is a value.** ARM64 instructions are uniform 4-byte bitfield
+  encodings, so an instruction is a fixnum that a function of the assembler
+  gives. Code is a list of instructions, of labels, which mark places, of
+  references to labels and of data, put together with `list`: no function of
+  the code generator changes anything. The code is laid out in bytes once, at
+  the end, and the references are filled in when the addresses are known.
 - **Tagged pointers.** A field sits at an odd offset from a tagged pointer
   (`first` of a pair at −1), which the scaled `ldr` and `str` cannot encode,
   so field access uses `ldur` and `stur`. The address of a buffer is untagged
@@ -811,11 +814,11 @@ SHA-256: a 32-bit rotation masks before it shifts left, since
   stay within a single function. A jump to a distant target (a shared error
   handler, the runtime) is an inverted conditional branch over an unconditional
   `b`.
-- **Lookup tables** (global slots, labels, constants) are open-addressing hash
-  tables built in Lisp-0 over vectors and bytevectors, keyed by the contents of
-  names.
+- **Lookup tables** (the slots of the globals, the symbols) are
+  open-addressing hash tables built in Lisp-0 over vectors and bytevectors,
+  keyed by the contents of names.
 - **No intermediate representation.** The generator walks the checked forms
-  and emits code as it goes. A value is left in `x0`.
+  and gives the code of each. A value is left in `x0`.
 - **A stack of its own for Lisp code**, addressed by `x28`, with `x29` as the
   frame pointer. `sp` is left to the system, so a push needs no 16-byte
   alignment.
@@ -823,10 +826,12 @@ SHA-256: a 32-bit rotation masks before it shifts left, since
   them, which lets a tail call replace its frame with one of another size. A
   function that takes its arguments as a list gathers them into one first, so
   that its frame is that of one parameter.
-- **Closures** hold copies of the values they capture.
+- **Closures** hold copies of the values they capture. The code of a function
+  is where its closure is made, and is branched over.
 - **Literals.** A string is a static object. A quoted list or symbol is built
-  just before the top-level form that holds it, by code, so the static data
-  holds no address and the executable runs wherever it is loaded.
+  by code the first time it is evaluated, and kept in a slot of its own, so
+  the static data holds no address and the executable runs wherever it is
+  loaded.
 - **Inline primitives.** A call of a primitive by its name is emitted inline.
   Its value as a function is, for `+`, `(fn (a b) (+ a b))`, compiled like any
   other.
@@ -909,8 +914,8 @@ beside `macos` and `linux`:
 - The code is for the system that the compiler runs on, whatever the target:
   the runtime's layer for the system, which is compiled into the compiler,
   names it.
-- The generator's state is set up for each piece and put back after it, so
-  that a piece can be compiled in the middle of a program.
+- The generator gives the code of a piece as a value and changes nothing, so
+  a piece can be compiled in the middle of a program.
 
 Errors keep their Lisp-0 meaning: each form is checked against the
 compile-time globals known so far, and an error that the checker finds or that
