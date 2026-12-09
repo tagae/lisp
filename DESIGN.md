@@ -805,6 +805,69 @@ SHA-256: a 32-bit rotation masks before it shifts left, since
   Its value as a function is, for `+`, `(fn (a b) (+ a b))`, compiled like any
   other.
 
+## Evaluation at run time
+
+**`eval` is a library, not part of Lisp-0**, which stays what the bootstrap
+needs: the library uses Lisp-0's primitives and no others. `(eval form)`
+checks the form, compiles it into memory as a function of no parameters and
+calls it. The code it makes belongs to the running program: it reads and sets
+the program's globals, and a `def` fills the program's own slot of that name.
+Code compiled ahead of time may name a global that only `eval` defines: the
+slot is empty until then, and reading it is `unbound variable`.
+
+A program that uses the library carries the reader, the checker, the code
+generator and the assembler. The C interpreter never loads it.
+
+**The kernel stores and jumps for Lisp-0**, which can do neither:
+
+- The code is written to a file, `read` into anonymous memory mapped
+  writable, and made executable with `mprotect`.
+- A closure made for the purpose is pointed at the code: the kernel `read`s
+  the code's address into the closure's code word, at `address-of` plus 8.
+  Calling the closure runs the code.
+
+Both work on arm64 Linux and macOS. On macOS this needs no `MAP_JIT`, so no
+libSystem, because the executables are signed ad hoc, without the hardened
+runtime. macOS refuses memory mapped writable and executable at once, and a
+file mapped executable, so neither is used.
+
+**Code is only ever added.** A piece goes after those placed before it, and
+its page is made executable after every write. No code that has run is ever
+rewritten, and the instruction cache is left to the kernel, which is relied on
+to bring it up to date when a page becomes executable. Nothing placed is
+freed, like all that the bootstrap compiler's code allocates.
+
+**What the code generator does for it:**
+
+- **Globals by absolute address**, built with `movz` and `movk`, not
+  PC-relatively: the program's slots stay where they are once it runs. A
+  global that `eval` defines first gets its slot on the heap.
+- **A quoted datum is the object in the form**, which the reader already made
+  and which nothing moves. Its symbols are interned, by the program's
+  `symbol`.
+- **One form at a time.** The checker runs against the globals known so far.
+  The generator's state is saved and restored around each form, so that
+  `eval` can run while the compiler is in the middle of a program.
+- **Code for the system it runs on**, whatever the target: the two differ
+  only in their system calls.
+
+Errors keep their Lisp-0 meaning: an error in the form, found by the checker
+or by running it, exits with its status, and a `def` of a defined name is a
+second definition.
+
+**Open: how the library learns the program's globals.** It needs the address
+of every global slot of the program, those of names it uses but never defines
+included, and of the routines that generated code calls (allocation, the error
+exits). The compiler knows them, but no primitive hands them over, and Lisp-0
+is not to grow one. The compiler could fill an ordinary global with them when
+a program includes the library, but a name that the compiler fills in touches
+on Lisp-0's rules.
+
+**Macros** could expand through `eval` instead of the small evaluator of
+[generation one](#generation-one--the-two-languages): the compiler would
+define a macro in its own image and call it natively. The C interpreter would
+still expand none, since the compiler's own source has no macros. Undecided.
+
 ## Milestones
 
 ### Generation zero — reach the fixed point
