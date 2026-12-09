@@ -120,10 +120,12 @@
                   (+ (+ opcode (shift-left (field halfword 2) 21))
                      (+ (shift-left (field immediate 16) 5) register)))))
 ; Sets the register to the immediate, shifted into its halfword, and the rest to zero.
+;   movz x<register>, #<immediate>, lsl #<16 * halfword>
 (def movz!
   (fn (assembly register immediate halfword)
     (move-wide! assembly 0xD2800000 register immediate halfword)))
 ; Sets one halfword of the register, and keeps the rest.
+;   movk x<register>, #<immediate>, lsl #<16 * halfword>
 (def movk!
   (fn (assembly register immediate halfword)
     (move-wide! assembly 0xF2800000 register immediate halfword)))
@@ -133,26 +135,38 @@
   (fn (assembly opcode target left right)
     (instruction! assembly
                   (+ (+ opcode (shift-left right 16)) (+ (shift-left left 5) target)))))
+;   add x<target>, x<left>, x<right>
 (def add! (fn (assembly target left right) (registers! assembly 0x8B000000 target left right)))
+;   sub x<target>, x<left>, x<right>
 (def subtract! (fn (assembly target left right) (registers! assembly 0xCB000000 target left right)))
 ; Sets the flags from left - right, and keeps no result.
+;   cmp x<left>, x<right>
 (def compare! (fn (assembly left right) (registers! assembly 0xEB000000 31 left right)))
+;   and x<target>, x<left>, x<right>
 (def and! (fn (assembly target left right) (registers! assembly 0x8A000000 target left right)))
+;   orr x<target>, x<left>, x<right>
 (def or! (fn (assembly target left right) (registers! assembly 0xAA000000 target left right)))
+;   mov x<target>, x<source>
 (def move! (fn (assembly target source) (or! assembly target 31 source)))
+;   mul x<target>, x<left>, x<right>
 (def multiply! (fn (assembly target left right) (registers! assembly 0x9B007C00 target left right)))
+;   sdiv x<target>, x<left>, x<right>
 (def divide! (fn (assembly target left right) (registers! assembly 0x9AC00C00 target left right)))
 ; target = from - left * right
+;   msub x<target>, x<left>, x<right>, x<from>
 (def multiply-subtract!
   (fn (assembly target left right from)
     (registers! assembly (+ 0x9B008000 (shift-left from 10)) target left right)))
+;   lsl x<target>, x<source>, x<count>
 (def shift-left-register!
   (fn (assembly target source count) (registers! assembly 0x9AC02000 target source count)))
 ; Keeps the sign.
+;   asr x<target>, x<source>, x<count>
 (def shift-right-register!
   (fn (assembly target source count) (registers! assembly 0x9AC02800 target source count)))
 
 ; target = left if the condition holds, and else right.
+;   csel x<target>, x<left>, x<right>, <condition>
 (def select!
   (fn (assembly target left right condition)
     (registers! assembly (+ 0x9A800000 (shift-left (field condition 4) 12)) target left right)))
@@ -163,15 +177,19 @@
     (instruction! assembly
                   (+ (+ opcode (+ (shift-left (field rotate 6) 16) (shift-left (field last 6) 10)))
                      (+ (shift-left source 5) target)))))
+;   lsl x<target>, x<source>, #<count>
 (def shift-left!
   (fn (assembly target source count)
     (bit-field! assembly 0xD3400000 target source (remainder (- 64 count) 64) (- 63 count))))
+;   lsr x<target>, x<source>, #<count>
 (def shift-right!
   (fn (assembly target source count) (bit-field! assembly 0xD3400000 target source count 63)))
 ; Keeps the sign.
+;   asr x<target>, x<source>, #<count>
 (def shift-right-signed!
   (fn (assembly target source count) (bit-field! assembly 0x93400000 target source count 63)))
 ; The low `width` bits of the source.
+;   ubfx x<target>, x<source>, #0, #<width>
 (def low-bits!
   (fn (assembly target source width)
     (bit-field! assembly 0xD3400000 target source 0 (- width 1))))
@@ -181,16 +199,20 @@
     (instruction! assembly
                   (+ (+ opcode (shift-left (field immediate 12) 10))
                      (+ (shift-left source 5) target)))))
+;   add x<target>, x<source>, #<immediate>
 (def add-immediate!
   (fn (assembly target source immediate)
     (with-immediate! assembly 0x91000000 target source immediate)))
+;   sub x<target>, x<source>, #<immediate>
 (def subtract-immediate!
   (fn (assembly target source immediate)
     (with-immediate! assembly 0xD1000000 target source immediate)))
 ; Sets the flags from the register minus the immediate, and keeps no result.
+;   cmp x<register>, #<immediate>
 (def compare-immediate!
   (fn (assembly register immediate) (with-immediate! assembly 0xF1000000 31 register immediate)))
 ; Subtracts and sets the flags.
+;   subs x<target>, x<source>, #<immediate>
 (def subtract-immediate-flags!
   (fn (assembly target source immediate)
     (with-immediate! assembly 0xF1000000 target source immediate)))
@@ -211,17 +233,22 @@
     (if (and (>= offset 0) (identical? (remainder offset 8) 0))
         (with-immediate! assembly scaled register base (quotient offset 8))
         (unscaled! assembly unscaled register base offset 0))))
+;   ldr x<register>, [x<base>, #<offset>]     (ldur if the offset is negative or not a multiple of 8)
 (def load!
   (fn (assembly register base offset)
     (word-access! assembly 0xF9400000 0xF8400000 register base offset)))
+;   str x<register>, [x<base>, #<offset>]     (stur if the offset is negative or not a multiple of 8)
 (def store!
   (fn (assembly register base offset)
     (word-access! assembly 0xF9000000 0xF8000000 register base offset)))
 ; Stores and then or before moves the base: the pushes and pops of a stack.
+;   str x<register>, [x<base>, #<offset>]!
 (def store-moving-first!
   (fn (assembly register base offset) (unscaled! assembly 0xF8000000 register base offset 3)))
+;   ldr x<register>, [x<base>], #<offset>
 (def load-moving-after!
   (fn (assembly register base offset) (unscaled! assembly 0xF8400000 register base offset 1)))
+;   str x<register>, [x<base>], #<offset>
 (def store-moving-after!
   (fn (assembly register base offset) (unscaled! assembly 0xF8000000 register base offset 1)))
 
@@ -232,28 +259,36 @@
         (with-immediate! assembly scaled register base offset)
         (unscaled! assembly unscaled register base offset 0))))
 ; Loads a byte and clears the rest of the register.
+;   ldrb w<register>, [x<base>, #<offset>]    (ldurb if the offset is negative)
 (def load-byte!
   (fn (assembly register base offset)
     (byte-access! assembly 0x39400000 0x38400000 register base offset)))
 ; Stores the low byte of the register.
+;   strb w<register>, [x<base>, #<offset>]    (sturb if the offset is negative)
 (def store-byte!
   (fn (assembly register base offset)
     (byte-access! assembly 0x39000000 0x38000000 register base offset)))
 
+;   svc #<immediate>
 (def supervisor-call!
   (fn (assembly immediate)
     (instruction! assembly (+ 0xD4000001 (shift-left (field immediate 16) 5)))))
 
 ; Branches and calls.
 
+;   b <label>
 (def branch!
   (fn (assembly label) (instruction-to! assembly 'branch label 0x14000000)))
+;   bl <label>
 (def call!
   (fn (assembly label) (instruction-to! assembly 'branch label 0x94000000)))
+;   br x<register>
 (def jump-register!
   (fn (assembly register) (instruction! assembly (+ 0xD61F0000 (shift-left register 5)))))
+;   blr x<register>
 (def call-register!
   (fn (assembly register) (instruction! assembly (+ 0xD63F0000 (shift-left register 5)))))
+;   ret
 (def return! (fn (assembly) (instruction! assembly 0xD65F03C0)))
 
 ; Conditions on the flags. `unsigned-` ones compare as unsigned numbers.
@@ -269,20 +304,26 @@
 (def condition-at-most 13)
 
 ; Conditional branches reach 1 MB, so they go to labels of the same function only.
+;   b.<condition> <label>
 (def branch-if!
   (fn (assembly condition label)
     (instruction-to! assembly 'conditional-branch label (+ 0x54000000 (field condition 4)))))
+;   cbz x<register>, <label>
 (def branch-if-zero!
   (fn (assembly register label)
     (instruction-to! assembly 'conditional-branch label (+ 0xB4000000 register))))
+;   cbnz x<register>, <label>
 (def branch-if-not-zero!
   (fn (assembly register label)
     (instruction-to! assembly 'conditional-branch label (+ 0xB5000000 register))))
 ; Over the next instruction: what is far away is reached by an unconditional branch after these.
+;   b.<condition> .+8
 (def skip-if!
   (fn (assembly condition) (instruction! assembly (+ 0x54000040 (field condition 4)))))
+;   cbz x<register>, .+8
 (def skip-if-zero!
   (fn (assembly register) (instruction! assembly (+ 0xB4000040 register))))
+;   cbnz x<register>, .+8
 (def skip-if-not-zero!
   (fn (assembly register) (instruction! assembly (+ 0xB5000040 register))))
 
