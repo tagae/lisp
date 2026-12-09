@@ -245,8 +245,9 @@ every form and primitive is implemented twice: in C in the interpreter, and in
 the code generator.
 
 **Special forms**, all hardcoded: `quote`, `if`, `fn`, `def`, `do`, `let`,
-`cond`, `and`, `or`. The bodies of `fn` and `let` and the clauses of `cond`
-are implicit `do`s. `if` may leave out its else branch, which is then `nil`.
+`cond`, `and`, `or`. A body, that of a `fn`, a `let` or a `cond` clause, is one
+expression: `do` is the one way to sequence. `if` may leave out its else
+branch, which is then `nil`.
 `(and)` is `t`. `(do)`, `(or)`, `(cond)` and a `cond` of which no clause
 matches are `nil`. `def` returns `nil`. The names of the special forms and of
 the [compile-only primitives](#primitives) are reserved, and so are `set!`,
@@ -258,16 +259,16 @@ Their shapes, where `...` is any number of expressions and `else` is optional:
 ```
 (quote datum)    'datum
 (if test then else)
-(fn (name ...) body ...)
+(fn (name ...) body)
 (def name value)
 (do expression ...)
-(let ((name value) ...) body ...)
-(cond (test body ...) ...)
+(let ((name value) ...) body)
+(cond (test body) ...)
 (and expression ...)
 (or expression ...)
 ```
 
-An empty body gives `nil`. A name repeated among the parameters of a `fn` or
+A name repeated among the parameters of a `fn` or
 the bindings of a `let` makes the form malformed. A last `cond` clause whose
 test is `t` catches what the others do not.
 
@@ -284,6 +285,8 @@ functions and `nil`.
   special form on both sides. The compiler builds lists with `pair`.
 - *Booleans and a separate empty list.* See [Truthiness](#semantic-rules).
 - *A character type, and anything outside ASCII.*
+- *Bodies of several expressions.* The compiler's source never writes one: a
+  body that does several things is a `do`, and one way to sequence is enough.
 - *Assignment.* `set!` would be one more special form, with an error of its
   own for a primitive that it targets, for the compiler's state alone, which
   vectors of one element hold as well.
@@ -387,9 +390,9 @@ could fail in two ways therefore fails the same way on both sides.
 **Proper tail calls.** Lisp-0 has no loop construct, so every loop is
 recursion, and proper tail calls are part of the language.
 
-- Tail positions are: the last expression of a `fn` body, of `do`, of a
-  `cond` clause and of a `let` body; both branches of `if`; the last operand
-  of `and` and `or`.
+- Tail positions are: the body of a `fn`, of a `let` and of a `cond` clause;
+  the last expression of `do`; both branches of `if`; the last operand of
+  `and` and `or`.
 - The interpreter's `eval` loops on tail positions instead of recursing.
 - The code generator tears down the frame and branches with `b`, not `bl`.
 

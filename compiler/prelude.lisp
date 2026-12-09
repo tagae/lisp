@@ -16,6 +16,7 @@
 ; Lists.
 
 (def second (fn (list) (first (rest list))))
+(def third (fn (list) (first (rest (rest list)))))
 
 (def length-from
   (fn (list count)

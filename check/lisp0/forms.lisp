@@ -13,7 +13,7 @@
 (expect "and-empty\n" (identical? (and) t))
 (expect "or\n" (identical? (or nil 2) 2))
 (expect "or-empty\n" (identical? (or) nil))
-(expect "cond\n" (identical? (cond (nil 1) (t 2 3)) 3))
+(expect "cond\n" (identical? (cond (nil 1) (t 2)) 2))
 (expect "cond-none\n" (identical? (cond (nil 1)) nil))
 (expect "t\n" (identical? t 't))
 (expect "nil\n" (identical? '() nil))

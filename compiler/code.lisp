@@ -265,12 +265,12 @@
           ((not (pair? x)) found)
           ((identical? (first x) 'quote) found)
           ((identical? (first x) 'fn)
-           (free-in-all (rest (rest x)) (append (second x) bound) environment found))
+           (free-in (third x) (append (second x) bound) environment found))
           ((identical? (first x) 'let)
-           (free-in-all (rest (rest x))
-                        (append (map first (second x)) bound)
-                        environment
-                        (free-in-values (second x) bound environment found)))
+           (free-in (third x)
+                    (append (map first (second x)) bound)
+                    environment
+                    (free-in-values (second x) bound environment found)))
           (t (free-in-all x bound environment found)))))
 (def free-in-all
   (fn (list bound environment found)
@@ -309,19 +309,20 @@
             ((identical? head 'if) (generate-if (rest form) environment depth tail))
             ((identical? head 'fn) (do (generate-closure form environment depth) (done! tail)))
             ((identical? head 'def) (generate-definition (rest form) environment depth tail))
-            ((identical? head 'do) (generate-body (rest form) environment depth tail))
+            ((identical? head 'do) (generate-do (rest form) environment depth tail))
             ((identical? head 'let) (generate-let (rest form) environment depth tail))
             ((identical? head 'cond) (generate-cond (rest form) environment depth tail))
             ((identical? head 'and) (generate-and (rest form) environment depth tail))
             ((identical? head 'or) (generate-or (rest form) environment depth tail))
             (t (generate-call form environment depth tail))))))
 
-(def generate-body
-  (fn (body environment depth tail)
-    (cond ((not body) (do (nil! 0) (done! tail)))
-          ((not (rest body)) (generate (first body) environment depth tail))
-          (t (do (generate (first body) environment depth nil)
-                 (generate-body (rest body) environment depth tail))))))
+; The expressions of a `do`.
+(def generate-do
+  (fn (expressions environment depth tail)
+    (cond ((not expressions) (do (nil! 0) (done! tail)))
+          ((not (rest expressions)) (generate (first expressions) environment depth tail))
+          (t (do (generate (first expressions) environment depth nil)
+                 (generate-do (rest expressions) environment depth tail))))))
 
 ; Evaluates each expression and pushes its value.
 (def generate-pushed
@@ -365,7 +366,7 @@
           (do (generate (first (first clauses)) environment depth nil)
               (compare-immediate! asm 0 2)
               (branch-if! asm condition-equal next)
-              (generate-body (rest (first clauses)) environment depth tail)
+              (generate (second (first clauses)) environment depth tail)
               (if (not tail) (branch! asm end))
               (place! asm next)
               (generate-clauses (rest clauses) environment depth tail end)))
@@ -431,7 +432,7 @@
     (let ((bindings (first operands)))
       (let ((count (length bindings))
             (extended (let-environment bindings environment depth)))
-        (do (generate-body (rest operands) extended (+ depth count) tail)
+        (do (generate (second operands) extended (+ depth count) tail)
             (if (not tail) (drop! count)))))))
 
 (def generate-definition
@@ -463,8 +464,8 @@
 (def generate-closure
   (fn (form environment depth)
     (let ((parameters (second form))
-          (body (rest (rest form))))
-      (let ((captured (reverse (free-in-all body parameters environment nil)))
+          (body (third form)))
+      (let ((captured (reverse (free-in body parameters environment nil)))
             (code (label))
             (function (vector 4)))
         (do (vector-set! function 0 code)
@@ -511,7 +512,7 @@
             (push! 25)
             (move! asm 29 28)
             (move! asm 25 0)
-            (generate-body (vector-get function 2)
+            (generate (vector-get function 2)
                            (parameter-environment
                              parameters
                              count

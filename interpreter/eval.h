@@ -7,22 +7,21 @@
  *
  * The special forms, where `...` is any number of expressions and `else` is optional:
  *
- *   (quote datum)                 (let ((name value) ...) body ...)
- *   (if test then else)           (cond (test body ...) ...)
- *   (fn (name ...) body ...)      (do expression ...)
+ *   (quote datum)                 (let ((name value) ...) body)
+ *   (if test then else)           (cond (test body) ...)
+ *   (fn (name ...) body)          (do expression ...)
  *   (def name value)              (and expression ...)
  *                                 (or expression ...)
  *
- * `nil` is the only false value. The bodies of `fn` and `let` and of the clauses of `cond` are
- * implicit `do`s, and an empty one gives `nil`, as do `(do)`, `(or)`, a `cond` of which no clause
- * matches and an `if` without the branch that it takes. `(and)` is `t`. `def` gives `nil`. The bindings of a `let` do not see each other.
+ * `nil` is the only false value. A body is one expression. `(do)`, `(or)`, a `cond` of which no
+ * clause matches and an `if` without the branch that it takes give `nil`. `(and)` is `t`. `def` gives `nil`. The bindings of a `let` do not see each other.
  *
  * Evaluation is left to right. A call evaluates its operator, then its operands, then checks that
  * the operator is a function and takes that many arguments. A function has a fixed number of
  * parameters.
  *
  * Tail calls are proper: a call in tail position takes no more stack. The tail positions are the
- * last expression of a body, of `do`, of `and` and of `or`, and both branches of `if`.
+ * bodies, the last expression of `do`, of `and` and of `or`, and both branches of `if`.
  *
  * Of what is wrong in the source, only a special form with a part missing, one too many, or
  * something else where a name or a list belongs is `malformed special form`, and only if it is

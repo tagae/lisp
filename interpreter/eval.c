@@ -132,17 +132,17 @@ static void finish(struct step *step, value result)
     step->done = 1;
 }
 
-/* Evaluates all of a body but its last expression, which is left to the loop. */
-static void enter_body(struct step *step, value body)
+/* Evaluates all the expressions of a `do` but the last, which is left to the loop. */
+static void enter_do(struct step *step, value expressions)
 {
-    if (body == NIL) {
+    if (expressions == NIL) {
         finish(step, NIL);
         return;
     }
-    for (; pair_rest(body) != NIL; body = pair_rest(body)) {
-        eval(pair_first(body), step->environment, step->capturing);
+    for (; pair_rest(expressions) != NIL; expressions = pair_rest(expressions)) {
+        eval(pair_first(expressions), step->environment, step->capturing);
     }
-    step->x = pair_first(body);
+    step->x = pair_first(expressions);
 }
 
 /* Fails unless `x` is a list of at least `least` and at most `most` elements. */
@@ -154,14 +154,6 @@ static void check_parts(value x, unsigned least, unsigned most)
         count++;
     }
     if (x != NIL || count < least || count > most) {
-        fail(ERROR_MALFORMED_FORM);
-    }
-}
-
-/* For a form that needs a first part, and takes any number after it. */
-static void check_pair(value x)
-{
-    if (!is_pair(x)) {
         fail(ERROR_MALFORMED_FORM);
     }
 }
@@ -208,24 +200,20 @@ static value make_closure(value operands, value environment)
     value parameters;
     value body;
     value x;
-    int capturing = 0;
 
-    check_pair(operands);
+    check_parts(operands, 2, 2);
     parameters = pair_first(operands);
-    body = pair_rest(operands);
+    body = second(operands);
     check_list(parameters);
     for (x = parameters; x != NIL; x = pair_rest(x)) {
         check_name(pair_first(x));
-    }
-    for (x = body; x != NIL && !capturing; x = pair_rest(x)) {
-        capturing = has_fn(pair_first(x));
     }
     closure = make_object(TYPE_FUNCTION, 0, CLOSURE_WORDS);
     object_words(closure)[KIND] = CLOSURE;
     object_words(closure)[PARAMETERS] = parameters;
     object_words(closure)[BODY] = body;
     object_words(closure)[ENVIRONMENT] = environment;
-    object_words(closure)[CAPTURING] = (value)capturing;
+    object_words(closure)[CAPTURING] = (value)has_fn(body);
     return closure;
 }
 
@@ -259,7 +247,7 @@ static void enter_let(struct step *step, value operands)
     value bindings;
     value extended = step->environment;
 
-    check_pair(operands);
+    check_parts(operands, 2, 2);
     bindings = pair_first(operands);
     check_list(bindings);
     for (; bindings != NIL; bindings = pair_rest(bindings)) {
@@ -273,7 +261,7 @@ static void enter_let(struct step *step, value operands)
         extended = bind(extended, pair_first(binding), x, step->capturing);
     }
     step->environment = extended;
-    enter_body(step, pair_rest(operands));
+    step->x = second(operands);
 }
 
 static void enter_cond(struct step *step, value clauses)
@@ -281,9 +269,9 @@ static void enter_cond(struct step *step, value clauses)
     for (; clauses != NIL; clauses = pair_rest(clauses)) {
         value clause = pair_first(clauses);
 
-        check_pair(clause);
+        check_parts(clause, 2, 2);
         if (eval(pair_first(clause), step->environment, step->capturing) != NIL) {
-            enter_body(step, pair_rest(clause));
+            step->x = second(clause);
             return;
         }
     }
@@ -343,7 +331,7 @@ static void apply_closure(struct step *step, value closure, size_t base)
     argument_count = base;
     step->environment = environment;
     step->capturing = capturing;
-    enter_body(step, words[BODY]);
+    step->x = words[BODY];
 }
 
 static void enter_call(struct step *step)
@@ -400,7 +388,7 @@ static void enter_list(struct step *step)
         define(step, operands);
         break;
     case DO:
-        enter_body(step, operands);
+        enter_do(step, operands);
         break;
     case LET:
         enter_let(step, operands);

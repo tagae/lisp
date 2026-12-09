@@ -102,8 +102,8 @@
 (is "tail-and-short" (pick 1) nil)
 (is "tail-or" (pick 2) 2)
 (is "value-and" (pair? (and t (pair 1 2))) t)
-(def empty-clause (fn () (cond (t))))
-(is "tail-empty-clause" (empty-clause) nil)
+(def no-clause (fn () (cond (nil 1))))
+(is "tail-no-clause" (no-clause) nil)
 
 ; Large and negative constants.
 (is "large-constant" (+ 1152921504606846975 -1152921504606846976) -1)

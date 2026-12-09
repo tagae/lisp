@@ -164,8 +164,7 @@ static void check_conditionals(void)
     CHECK_EVAL("(cond)", "()");
     CHECK_EVAL("(cond (nil 1))", "()");
     CHECK_EVAL("(cond (nil 1) (t 2) (t 3))", "2");
-    CHECK_EVAL("(cond (nil (undefined)) (7 1 2 3))", "3");
-    CHECK_EVAL("(cond (7))", "()");
+    CHECK_EVAL("(cond (nil (undefined)) (7 3))", "3");
 
     CHECK_EVAL("(and)", "t");
     CHECK_EVAL("(and 1)", "1");
@@ -188,12 +187,11 @@ static void check_variables(void)
     CHECK_EVAL("(def f (fn () later)) (def later 3) (f)", "3");
 
     CHECK_EVAL("(let () 1)", "1");
-    CHECK_EVAL("(let ((a 1)))", "()");
     CHECK_EVAL("(let ((a 1) (b 2)) (pair a b))", "(1 . 2)");
     CHECK_EVAL("(def y 'global) (let ((y 'local) (z y)) z)", "global");
     CHECK_EVAL("(def f (fn (y) (let ((y 'inner) (z y)) (pair y z)))) (f 'outer)",
                "(inner . outer)");
-    CHECK_EVAL("(let ((a 1)) (let ((a 2)) a) a)", "1");
+    CHECK_EVAL("(let ((a 1)) (do (let ((a 2)) a) a))", "1");
     CHECK_EVAL("(let ((x 'local)) x)", "local");
     CHECK_EVAL("(let ((pair first)) (pair '(9)))", "9");
 }
@@ -201,8 +199,7 @@ static void check_variables(void)
 static void check_functions(void)
 {
     CHECK_EVAL("((fn () 1))", "1");
-    CHECK_EVAL("((fn ()))", "()");
-    CHECK_EVAL("((fn (a b) b a) 1 2)", "1");
+    CHECK_EVAL("((fn (a b) (do b a)) 1 2)", "1");
     CHECK_EVAL("((fn (f) (f 1 2)) pair)", "(1 . 2)");
     CHECK_EVAL("(def apply1 (fn (f x) (f x))) (apply1 (fn (a) (pair a a)) 1)", "(1 . 1)");
     CHECK_EVAL("(def make (fn (a) (fn (b) (pair a b))))"
@@ -219,7 +216,7 @@ static void check_functions(void)
                "  (pair a (pair b d))))) (f 'x)",
                "(x c . x)");
     /* What a `let` that is not in tail position bound is gone after it. */
-    CHECK_EVAL("(def f (fn (a) (let ((a 2)) a) a)) (f 1)", "1");
+    CHECK_EVAL("(def f (fn (a) (do (let ((a 2)) a) a))) (f 1)", "1");
 }
 
 static void check_order(void)
@@ -246,7 +243,6 @@ static void check_tail_calls(void)
         "(def by-let (fn (n) (let ((m n)) (if (zero? m) 'done (by-let (down m))))))"
         "(def by-and (fn (n) (if (zero? n) 'done (and t (by-and (down n))))))"
         "(def by-or (fn (n) (if (zero? n) 'done (or nil (by-or (down n))))))"
-        "(def by-body (fn (n) n (if (zero? n) 'done (by-body (down n)))))"
         "(def even (fn (n) (if (zero? n) 'even (odd (down n)))))"
         "(def odd (fn (n) (if (zero? n) 'odd (even (down n)))))");
     used = heap_used();
@@ -258,7 +254,6 @@ static void check_tail_calls(void)
     CHECK_EVAL("(by-let 1000000)", "done");
     CHECK_EVAL("(by-and 100000)", "done");
     CHECK_EVAL("(by-or 100000)", "done");
-    CHECK_EVAL("(by-body 100000)", "done");
     CHECK_EVAL("(even 100001)", "odd");
     /* A function with no `fn` in it leaves nothing on the heap. */
     CHECK(heap_used() - used < 4096);

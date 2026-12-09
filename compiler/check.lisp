@@ -77,10 +77,10 @@
 
 (def check-function
   (fn (operands locals)
-    (do (check-count operands 1 nil)
+    (do (check-count operands 2 2)
         (check-list (first operands))
         (check-parameters (first operands) nil)
-        (check-all (rest operands) (append (first operands) locals)))))
+        (check-expression (second operands) (append (first operands) locals)))))
 
 ; The names of the bindings, whose values are checked on the way, in the order of the source.
 (def check-bindings
@@ -97,15 +97,17 @@
 
 (def check-let
   (fn (operands locals)
-    (do (check-count operands 1 nil)
+    (do (check-count operands 2 2)
         (check-list (first operands))
-        (check-all (rest operands)
-                   (append (check-bindings (first operands) locals nil) locals)))))
+        (check-expression (second operands)
+                          (append (check-bindings (first operands) locals nil) locals)))))
 
+; A clause is a test and an expression.
 (def check-clauses
   (fn (clauses locals)
     (if clauses
-        (do (if (not (pair? (first clauses))) (malformed))
+        (do (check-list (first clauses))
+            (check-count (first clauses) 2 2)
             (check-all (first clauses) locals)
             (check-clauses (rest clauses) locals)))))
 
