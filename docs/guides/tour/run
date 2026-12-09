@@ -1,0 +1,27 @@
+#!/bin/sh
+
+# Compiles a Lisp-0 program and runs it, building the compiler first if it is out of date. Besides
+# the prelude, the program can use what check/library.lisp defines, such as `integer->string`.
+#
+# Usage: ./run PROGRAM.lisp
+
+set -o errexit -o nounset
+
+[ $# -eq 1 ] || {
+    echo "Usage: $0 PROGRAM.lisp" >&2
+    exit 2
+}
+
+root=$(cd "$(dirname "$0")/../../.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "${work:?}"' EXIT
+
+case $(uname -s) in
+Darwin) system=macos ;;
+*) system=linux ;;
+esac
+
+make -s -C "$root" compiler
+"$root/compiler/build" -c "$root/build/lc" $system "$work/program" "$root/check/library.lisp" "$1"
+chmod +x "$work/program"
+"$work/program"
