@@ -135,6 +135,7 @@ static value primitive_arguments(const value *x)
 static value primitive_exit(const value *x)
 {
     exit((int)check_below(x[0], 256, ERROR_VALUE_RANGE));
+    return NIL; /* Never reached, but tcc on Linux does not know that exit does not return. */
 }
 
 void define_system_primitives(int argument_count, char **argument_values)

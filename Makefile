@@ -14,6 +14,13 @@ export CHECK_QUIET ?= 1
 # stay within reach of a C compiler far smaller than gcc.
 COMPILERS ?= gcc tcc
 
+# A compiler runs under its own name, except tcc: tools/tcc builds it from source, so that it is the
+# same tcc everywhere. `make test TCC=tcc` has the tcc of the system build instead.
+tcc_prefix := build/tcc-bootstrap
+TCC ?= $(tcc_prefix)/bin/tcc
+cc_tcc = $(TCC)
+cc = $(or $(cc_$*),$*)
+
 # Strict C99 with no extensions. Beyond optimizing, since the compiler runs under the interpreter,
 # the flags only reject what the interpreter must not use: nothing in it relies on them.
 CFLAGS ?= -std=c99 -pedantic -Wall -Wextra -Werror -O2
@@ -30,6 +37,17 @@ eval_checks := $(COMPILERS:%=build/%/check-eval)
 
 interpreter: $(interpreters)
 
+# What the tcc builds wait for it, when it is the one built from source.
+tcc_builds := $(filter build/tcc/%,$(interpreters) $(lexer_checks) $(object_checks) \
+	$(reader_checks) $(eval_checks))
+
+ifeq ($(TCC),$(tcc_prefix)/bin/tcc)
+$(tcc_builds): $(TCC)
+
+$(TCC): tools/tcc
+	tools/tcc $(tcc_prefix)
+endif
+
 # The compiler, built from source for the system that this runs on, which must be arm64 macOS or
 # arm64 Linux. The interpreter loads and runs its sources, which compiler/files lists in order.
 system := $(if $(filter Darwin,$(shell uname -s)),macos,linux)
@@ -43,26 +61,26 @@ build/lc: $(builder) $(wildcard compiler/*.lisp) compiler/files compiler/build
 
 build/%/interpreter: $(interpreter_sources) $(interpreter_headers)
 	mkdir -p $(dir $@)
-	$* $(CFLAGS) -o $@ $(interpreter_sources)
+	$(cc) $(CFLAGS) -o $@ $(interpreter_sources)
 
 # The checks of the interpreter's parts are C programs of their own.
 build/%/check-lexer: check/lexer.c $(library_sources) $(interpreter_headers)
 	mkdir -p $(dir $@)
-	$* $(CFLAGS) -o $@ check/lexer.c $(library_sources)
+	$(cc) $(CFLAGS) -o $@ check/lexer.c $(library_sources)
 
 build/%/check-object: check/object.c $(library_sources) $(interpreter_headers)
 	mkdir -p $(dir $@)
-	$* $(CFLAGS) -o $@ check/object.c $(library_sources)
+	$(cc) $(CFLAGS) -o $@ check/object.c $(library_sources)
 
 build/%/check-reader: check/reader.c check/print.c check/print.h $(library_sources) \
 		$(interpreter_headers)
 	mkdir -p $(dir $@)
-	$* $(CFLAGS) -o $@ check/reader.c check/print.c $(library_sources)
+	$(cc) $(CFLAGS) -o $@ check/reader.c check/print.c $(library_sources)
 
 build/%/check-eval: check/eval.c check/print.c check/print.h $(library_sources) \
 		$(interpreter_headers)
 	mkdir -p $(dir $@)
-	$* $(CFLAGS) -o $@ check/eval.c check/print.c $(library_sources)
+	$(cc) $(CFLAGS) -o $@ check/eval.c check/print.c $(library_sources)
 
 test: interpreter $(lexer_checks) $(object_checks) $(reader_checks) $(eval_checks)
 	check/interpreter $(interpreters)

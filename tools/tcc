@@ -1,0 +1,70 @@
+#!/bin/sh
+
+# Builds tcc from source, the same way on every machine that has a C compiler.
+#
+# - The source is a commit of tcc, fixed below, which git checks by its hash. No release will do:
+#   the last, 0.9.27, cannot target arm64 macOS.
+# - The C compiler of the system, $CC or cc, builds a first tcc. That tcc builds a second, which
+#   builds a third. The second and the third must be the same, so that the result owes nothing to
+#   the compiler of the system: it is what tcc makes of itself.
+#
+# Usage: tools/tcc PREFIX
+# It installs tcc as PREFIX/bin/tcc, and replaces what PREFIX held.
+
+set -o errexit -o nounset
+
+repository=https://github.com/TinyCC/tinycc.git
+commit=79ba990875c3c316f8cd06672896063e38f40887
+
+[ $# -eq 1 ] || {
+    echo "Usage: $0 PREFIX" >&2
+    exit 2
+}
+mkdir -p "$1"
+prefix=$(cd "$1" && pwd)
+
+work=$(mktemp -d)
+trap 'rm -rf "${work:?}"' EXIT
+
+echo "fetch tcc $commit"
+git init --quiet "$work/source"
+git -C "$work/source" fetch --quiet --depth 1 "$repository" "$commit"
+git -C "$work/source" checkout --quiet FETCH_HEAD
+[ "$(git -C "$work/source" rev-parse HEAD)" = "$commit" ] || {
+    echo "$0: fetched something other than $commit" >&2
+    exit 1
+}
+
+# build STAGE COMPILER: builds tcc in $work/STAGE with COMPILER, and leaves a wrapper $work/STAGE.cc
+# that runs the tcc it made from where it is, which is not where it looks for its files: every stage
+# is configured for the prefix that tcc ends up in. The archiver, -ar, takes no such paths.
+build() {
+    echo "build tcc, stage $1"
+    mkdir "$work/$1"
+    (
+        cd "$work/$1"
+        ../source/configure --prefix="$prefix" --cc="$2" >/dev/null
+        make TCCDOCS= >/dev/null
+    )
+    cat >"$work/$1.cc" <<WRAPPER
+#!/bin/sh
+[ "\${1:-}" = -ar ] || set -- -B"$work/$1" -I"$work/source/include" "\$@"
+exec "$work/$1/tcc" "\$@"
+WRAPPER
+    chmod +x "$work/$1.cc"
+}
+
+build 0 "${CC:-cc}"
+build 1 "$work/0.cc"
+build 2 "$work/1.cc"
+
+for file in tcc libtcc1.a; do
+    cmp "$work/1/$file" "$work/2/$file" >/dev/null || {
+        echo "$0: tcc does not make the same $file of itself" >&2
+        exit 1
+    }
+done
+
+rm -rf "${prefix:?}"/*
+(cd "$work/2" && make TCCDOCS= install >/dev/null)
+echo "tcc is in $prefix/bin"

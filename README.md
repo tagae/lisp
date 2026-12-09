@@ -13,6 +13,7 @@ Layout
 * `interpreter/`: the bootstrap interpreter for Lisp-0, in strict C99
 * `compiler/`: the compiler, its library and the runtime of its executables, in Lisp-0
 * `check/`: the checks that `make test` runs
+* `tools/`: `tcc`, which builds the C compiler of that name from source
 * `build/`: what is built, per C compiler (e.g., `build/tcc/interpreter`)
 * `Makefile`: build rules
 
@@ -20,15 +21,16 @@ Layout
 Building
 --------
 
-On arm64 Linux or arm64 macOS, with `make`, `gcc` and `tcc`:
+On arm64 Linux or arm64 macOS, with `make`, `git` and a C compiler (`gcc`, or clang as `gcc`):
 
 ```shell
 make test
 ```
 
 This builds the interpreter with every C compiler in `COMPILERS` (`gcc tcc` by default) and checks
-each build. On macOS, `gcc` is Apple's clang and `tcc` is not installed by default, so
-`make test COMPILERS=gcc` builds without it.
+each build. tcc is built first, from a pinned commit that `tools/tcc` fetches from GitHub: it builds
+itself twice and the two must match, so it is the same tcc everywhere. `make test TCC=tcc` uses the
+tcc of the system instead, and `make test COMPILERS=gcc` goes without tcc.
 
 
 Compiling
