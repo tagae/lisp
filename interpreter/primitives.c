@@ -100,21 +100,6 @@ static value primitive_is_symbol(const value *x)
     return truth_of(has_type(x[0], TYPE_SYMBOL));
 }
 
-static value primitive_is_string(const value *x)
-{
-    return truth_of(has_type(x[0], TYPE_STRING));
-}
-
-static value primitive_is_bytes(const value *x)
-{
-    return truth_of(has_type(x[0], TYPE_BYTES));
-}
-
-static value primitive_is_vector(const value *x)
-{
-    return truth_of(has_type(x[0], TYPE_VECTOR));
-}
-
 static value primitive_is_integer(const value *x)
 {
     return truth_of(is_fixnum(x[0]));
@@ -376,9 +361,6 @@ static const struct {
     {"pair?", 1, primitive_is_pair},
     {"identical?", 2, primitive_is_identical},
     {"symbol?", 1, primitive_is_symbol},
-    {"string?", 1, primitive_is_string},
-    {"bytes?", 1, primitive_is_bytes},
-    {"vector?", 1, primitive_is_vector},
     {"integer?", 1, primitive_is_integer},
     {"+", 2, primitive_add},
     {"-", 2, primitive_subtract},

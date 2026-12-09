@@ -15,9 +15,6 @@
 
 ; Types.
 (expect "symbol?\n" (and (symbol? 'a) (symbol? t) (not (symbol? nil)) (not (symbol? "a"))))
-(expect "string?\n" (and (string? "") (not (string? 'a)) (not (string? (bytes 0)))))
-(expect "bytes?\n" (and (bytes? (bytes 0)) (not (bytes? "")) (not (bytes? (vector 0)))))
-(expect "vector?\n" (and (vector? (vector 0)) (not (vector? nil)) (not (vector? (bytes 0)))))
 (expect "integer?\n" (and (integer? 0) (integer? -1) (not (integer? nil)) (not (integer? "1"))))
 
 ; Arithmetic.
@@ -80,7 +77,7 @@
 (is "bytes-get\n" (bytes-get b 0) 65)
 (is "bytes-get-255\n" (bytes-get b 2) 255)
 (def s (bytes->string b 2))
-(expect "bytes->string\n" (and (string? s) (identical? (string-length s) 2)))
+(is "bytes->string\n" (string-length s) 2)
 (is "bytes->string-content\n" (string-byte s 0) 65)
 (is "bytes->string-nul\n" (string-byte s 1) 0)
 (is "bytes->string-empty\n" (string-length (bytes->string b 0)) 0)

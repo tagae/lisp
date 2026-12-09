@@ -4,7 +4,7 @@
  * string, `i` an index, `n` a fixnum and `x` any value:
  *
  *   (pair x x) (first x) (rest x) (pair? x)
- *   (identical? x x) (symbol? x) (string? x) (bytes? x) (vector? x) (integer? x)
+ *   (identical? x x) (symbol? x) (integer? x)
  *   (+ n n) (- n n) (* n n) (quotient n n) (remainder n n) (< n n)
  *   (bit-and n n) (bit-or n n) (shift-left n n) (shift-right n n)
  *   (string-length s) (string-byte s i) (bytes->string b n)

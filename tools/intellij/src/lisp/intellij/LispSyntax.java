@@ -16,13 +16,13 @@ public final class LispSyntax {
 
     /** The primitives of the interpreter, and the compile-only ones that only the runtime uses. */
     public static final Set<String> PRIMITIVES = Set.of(
-            "pair", "first", "rest", "pair?", "identical?", "symbol?", "string?", "bytes?",
-            "vector?", "integer?", "+", "-", "*", "quotient", "remainder", "<", "bit-and",
-            "bit-or", "shift-left", "shift-right", "string-length", "string-byte",
-            "bytes->string", "bytes", "bytes-length", "bytes-get", "bytes-set!", "vector",
-            "vector-length", "vector-get", "vector-set!", "symbol", "symbol-name", "read-file",
-            "write-file", "write", "arguments", "exit", "syscall", "load-word", "load-byte",
-            "address-of", "make-symbol", "argument-count", "argument-vector");
+            "pair", "first", "rest", "pair?", "identical?", "symbol?", "integer?", "+", "-", "*",
+            "quotient", "remainder", "<", "bit-and", "bit-or", "shift-left", "shift-right",
+            "string-length", "string-byte", "bytes->string", "bytes", "bytes-length", "bytes-get",
+            "bytes-set!", "vector", "vector-length", "vector-get", "vector-set!", "symbol",
+            "symbol-name", "read-file", "write-file", "write", "arguments", "exit", "syscall",
+            "load-word", "load-byte", "address-of", "make-symbol", "argument-count",
+            "argument-vector");
 
     public static final Set<String> CONSTANTS = Set.of("t", "nil");
 

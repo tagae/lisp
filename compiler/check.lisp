@@ -10,7 +10,7 @@
 ; The primitives that the code generator emits inline, each with its number of operands.
 (def inline-primitives
   '((pair 2) (first 1) (rest 1) (pair? 1)
-    (identical? 2) (symbol? 1) (string? 1) (bytes? 1) (vector? 1) (integer? 1)
+    (identical? 2) (symbol? 1) (integer? 1)
     (+ 2) (- 2) (* 2) (quotient 2) (remainder 2) (< 2)
     (bit-and 2) (bit-or 2) (shift-left 2) (shift-right 2)
     (string-length 1) (string-byte 2) (bytes->string 2)

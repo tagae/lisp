@@ -286,6 +286,9 @@ functions and `nil`.
 - *A character type, and anything outside ASCII.*
 - *Rest parameters and `apply`.*
 - *Structural equality.*
+- *Type tests for strings, bytevectors and vectors.* The compiler never needs
+  one: what it tells apart are forms, which hold only pairs, symbols, integers,
+  strings and `nil`.
 - *A loop construct.*
 
 **Names** follow one rule: Clojure's short form where it has a good one (`fn`,
@@ -500,20 +503,21 @@ fail, never where. Each side detects stack overflow in its cheapest way:
 
 ### Primitives
 
-About forty. Each exists because it cannot be written in Lisp-0, except a few
-such as `bit-or` and `remainder`, which would cost too much written in it:
+About thirty-five. Each exists because it cannot be written in Lisp-0, except
+a few such as `bit-or` and `remainder`, which would cost too much written in
+it:
 
-| Group              | Primitives                                                          |
-|--------------------|---------------------------------------------------------------------|
-| Pairs              | `pair`, `first`, `rest`, `pair?`                                    |
-| Types and identity | `identical?`, `symbol?`, `string?`, `bytes?`, `vector?`, `integer?` |
-| Arithmetic         | `+`, `-`, `*`, `quotient`, `remainder`, `<`                         |
-| Bits               | `bit-and`, `bit-or`, `shift-left`, `shift-right`                    |
-| Strings            | `string-length`, `string-byte`, `bytes->string`                     |
-| Bytevectors        | `bytes`, `bytes-length`, `bytes-get`, `bytes-set!`                  |
-| Vectors            | `vector`, `vector-length`, `vector-get`, `vector-set!`              |
-| Symbols            | `symbol`, `symbol-name`                                             |
-| System             | `read-file`, `write-file`, `write`, `arguments`, `exit`             |
+| Group              | Primitives                                              |
+|--------------------|---------------------------------------------------------|
+| Pairs              | `pair`, `first`, `rest`, `pair?`                        |
+| Types and identity | `identical?`, `symbol?`, `integer?`                     |
+| Arithmetic         | `+`, `-`, `*`, `quotient`, `remainder`, `<`             |
+| Bits               | `bit-and`, `bit-or`, `shift-left`, `shift-right`        |
+| Strings            | `string-length`, `string-byte`, `bytes->string`         |
+| Bytevectors        | `bytes`, `bytes-length`, `bytes-get`, `bytes-set!`      |
+| Vectors            | `vector`, `vector-length`, `vector-get`, `vector-set!`  |
+| Symbols            | `symbol`, `symbol-name`                                 |
+| System             | `read-file`, `write-file`, `write`, `arguments`, `exit` |
 
 The last two groups are the **duals** (see below). Everything else that the
 compiler uses (list functions, string comparison, number parsing and printing,
@@ -641,7 +645,7 @@ in compiled code, never here, however little C they would take.
   frames each time. If stage 1 is too slow, the compiler's source changes.
 - **A reader for Lisp-0 only**: parentheses, `'`, symbols, integers, strings
   and comments.
-- **Ten special forms and about forty primitives**, of fixed arity.
+- **Ten special forms and about thirty-five primitives**, of fixed arity.
 - **Nothing that Lisp-0 code can do.** No list library, no string comparison,
   no number formatting: these are in the prelude.
 - **Two check modes**, chosen by environment variables: one stops on fixnum
