@@ -606,6 +606,11 @@ Strict C99, using only `stdio.h`, `stdlib.h`, `string.h` and `stdint.h`. No
 compiler extensions, no reliance on compiler flags, no POSIX, so any C99
 compiler builds it on any 64-bit host. It is needed for every build, forever.
 
+**It is only for bootstrapping.** Its one job is to run the compiler's source,
+to produce lc1. It is not a way to run or explore Lisp programs: a REPL, a
+debugger, error recovery and whatever else serves people writing Lisp belong
+in compiled code, never here, however little C they would take.
+
 **It is as small as it can be**: about 1,000–1,500 lines. What keeps it small:
 
 - **It only runs files.** `interpreter file... -- argument...` evaluates the
@@ -899,7 +904,8 @@ pins whatever the stack might reference and moves the rest.
   numbers differ between architectures, so the interpreter would stop running
   on any host.
 - **A REPL and error recovery in the interpreter** — convenient, but the
-  bootstrap only ever runs files.
+  interpreter is only for bootstrapping, which only ever runs files. A REPL
+  belongs in compiled code.
 - **A Mach-O with no dyld and no libSystem** — release macOS kernels load an
   arm64 executable only through dyld, and dyld stops a current program that
   does not link libSystem. Only development kernels make an exception to the
