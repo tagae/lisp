@@ -75,12 +75,20 @@
             (if (member? (first parameters) seen) (malformed))
             (check-parameters (rest parameters) (pair (first parameters) seen))))))
 
+; The names that the parameters of a `fn` bind. They are a list of names, or a name, which takes all
+; the arguments as a list.
+(def parameter-list
+  (fn (parameters) (if (symbol? parameters) (list parameters) parameters)))
+
 (def check-function
   (fn (operands locals)
-    (do (check-count operands 2 2)
-        (check-list (first operands))
-        (check-parameters (first operands) nil)
-        (check-expression (second operands) (append (first operands) locals)))))
+    (let ((parameters (first operands)))
+      (do (check-count operands 2 2)
+          (if (symbol? parameters)
+              (check-name parameters)
+              (do (check-list parameters)
+                  (check-parameters parameters nil)))
+          (check-expression (second operands) (append (parameter-list parameters) locals))))))
 
 ; The names of the bindings, whose values are checked on the way, in the order of the source.
 (def check-bindings

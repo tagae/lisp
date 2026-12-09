@@ -217,6 +217,11 @@ static void check_functions(void)
                "(x c . x)");
     /* What a `let` that is not in tail position bound is gone after it. */
     CHECK_EVAL("(def f (fn (a) (do (let ((a 2)) a) a))) (f 1)", "1");
+    /* A name in place of the parameters takes all the arguments, as a list. */
+    CHECK_EVAL("((fn all all))", "()");
+    CHECK_EVAL("((fn all all) 1 (pair 2 3) 4)", "(1 (2 . 3) 4)");
+    CHECK_EVAL("(def f (fn all (fn () all))) ((f 1 2))", "(1 2)");
+    CHECK_EVAL("(def f (fn all (if (first all) (f nil 'b) (rest all)))) (f 'a)", "(b)");
 }
 
 static void check_order(void)

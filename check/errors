@@ -83,7 +83,7 @@ END
     for source in '(pair 1)' '(pair 1 2 3)' '((fn () 1) 2)' '((fn (a) a))' '((fn (a b) a) 1)'; do
         expect 32 'wrong number of arguments' run "$source"
     done
-    for source in '(quote)' '(quote a b)' '(if)' '(if t)' '(if t 1 2 3)' '(fn)' '(fn a a)' \
+    for source in '(quote)' '(quote a b)' '(if)' '(if t)' '(if t 1 2 3)' '(fn)' '(fn 1 1)' \
         '(fn (1) 1)' '(def)' '(def x)' '(def x 1 2)' '(def 1 2)' '(let)' \
         '(let a 1)' '(let (a) 1)' '(let ((a)) 1)' '(let ((a 1 2)) 1)' '(let ((1 2)) 1)' \
         '(cond a)' '(cond ())' '(cond (t))' '(cond (t 1 2))' '(fn ())' '(fn () 1 2)' \

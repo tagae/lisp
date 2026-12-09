@@ -265,7 +265,7 @@
           ((not (pair? x)) found)
           ((identical? (first x) 'quote) found)
           ((identical? (first x) 'fn)
-           (free-in (third x) (append (second x) bound) environment found))
+           (free-in (third x) (append (parameter-list (second x)) bound) environment found))
           ((identical? (first x) 'let)
            (free-in (third x)
                     (append (map first (second x)) bound)
@@ -465,7 +465,7 @@
   (fn (form environment depth)
     (let ((parameters (second form))
           (body (third form)))
-      (let ((captured (reverse (free-in body parameters environment nil)))
+      (let ((captured (reverse (free-in body (parameter-list parameters) environment nil)))
             (code (label))
             (function (vector 4)))
         (do (vector-set! function 0 code)
@@ -500,13 +500,43 @@
                               (pair (binding (first names) 'captured index) environment))
         environment)))
 
+; Replaces the arguments that were pushed, x1 of them, with the list of them, and puts the function
+; back in x0. The pairs are allocated at once, so that x30 need be kept only over that call.
+(def gather-arguments!
+  (fn ()
+    (let ((again (label))
+          (done (label)))
+      (do (shift-left! asm 23 1 4)
+          (move! asm 0 23)
+          (push! 30)
+          (allocate!)
+          (pop! 30)
+          (add! asm 10 0 23)
+          (nil! 12)
+          (place! asm again)
+          (compare! asm 0 10)
+          (branch-if! asm condition-equal done)
+          (pop! 11)
+          (store! asm 11 0 0)
+          (store! asm 12 0 8)
+          (add-immediate! asm 12 0 1)
+          (add-immediate! asm 0 0 16)
+          (branch! asm again)
+          (place! asm done)
+          (push! 12)
+          (load! asm 0 28 8)))))
+
+; A function whose parameters are a name takes any number of arguments, and gathers them into a list
+; first: from then on, it is a function of one parameter.
 (def generate-function
   (fn (function)
     (let ((parameters (vector-get function 1)))
-      (let ((count (length parameters)))
+      (let ((count (length (parameter-list parameters))))
         (do (place! asm (vector-get function 0))
-            (compare-immediate! asm 1 count)
-            (fail-unless! condition-equal 32)
+            (if (symbol? parameters)
+                (gather-arguments!)
+                (do (compare-immediate! asm 1 count)
+                    (fail-unless! condition-equal 32)))
             (push! 30)
             (push! 29)
             (push! 25)
@@ -514,7 +544,7 @@
             (move! asm 25 0)
             (generate (vector-get function 2)
                            (parameter-environment
-                             parameters
+                             (parameter-list parameters)
                              count
                              (captured-environment (vector-get function 3) 0 nil))
                            0

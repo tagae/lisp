@@ -19,10 +19,7 @@
   (fn (entry)
     (let ((name (first entry))
           (parameters (take parameter-names (second entry))))
-      (pair 'def
-            (pair name
-                  (pair (pair 'fn (pair parameters (pair (pair name parameters) nil)))
-                        nil))))))
+      (list 'def name (list 'fn parameters (pair name parameters))))))
 
 ; The executable, as a bytevector, of the forms of a program, which have passed the checks.
 (def compile-program

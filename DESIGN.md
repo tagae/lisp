@@ -207,7 +207,7 @@ The compiler written in Lisp-0 is the **bootstrap compiler**. The
 byte-for-byte invariant applies to it alone.
 
 It accepts a **middle language**, defined once: Lisp-0 plus macros, local
-mutation, rest parameters and whatever data types the second compiler needs.
+mutation and whatever data types the second compiler needs.
 A macro cannot take the name of a special form or of a Lisp-0 global, so the
 compiler's own source keeps its meaning. Once it accepts the middle language,
 the bootstrap compiler stops growing. This bounds the time and memory of
@@ -260,6 +260,7 @@ Their shapes, where `...` is any number of expressions and `else` is optional:
 (quote datum)    'datum
 (if test then else)
 (fn (name ...) body)
+(fn name body)
 (def name value)
 (do expression ...)
 (let ((name value) ...) body)
@@ -268,9 +269,10 @@ Their shapes, where `...` is any number of expressions and `else` is optional:
 (or expression ...)
 ```
 
-A name repeated among the parameters of a `fn` or
-the bindings of a `let` makes the form malformed. A last `cond` clause whose
-test is `t` catches what the others do not.
+A `fn` whose parameters are a name takes all its arguments, as a list. A name
+repeated among the parameters of a `fn` or the bindings of a `let` makes the
+form malformed. A last `cond` clause whose test is `t` catches what the others
+do not.
 
 **Data**: pairs, interned symbols, fixnums, strings, bytevectors, vectors,
 functions and `nil`.
@@ -282,7 +284,8 @@ functions and `nil`.
   transformer at compile time, so compile-time eval drops off the critical
   path.
 - *`quasiquote`.* It needs three more reader characters and a recursive
-  special form on both sides. The compiler builds lists with `pair`.
+  special form on both sides. The compiler builds lists with `list` and
+  `pair`.
 - *Booleans and a separate empty list.* See [Truthiness](#semantic-rules).
 - *A character type, and anything outside ASCII.*
 - *Bodies of several expressions.* The compiler's source never writes one: a
@@ -290,7 +293,9 @@ functions and `nil`.
 - *Assignment.* `set!` would be one more special form, with an error of its
   own for a primitive that it targets, for the compiler's state alone, which
   vectors of one element hold as well.
-- *Rest parameters and `apply`.*
+- *Parameters before a rest list, and `apply`.* A function takes a fixed
+  number of arguments or all of them as one list, and the compiler never calls
+  a function with a list of arguments.
 - *Structural equality.*
 - *Type tests for strings, bytevectors and vectors.* The compiler never needs
   one: what it tells apart are forms, which hold only pairs, symbols, integers,
@@ -377,8 +382,9 @@ top-level definitions. The middle language adds local mutation, with
 assignment conversion (boxing variables that are both captured and assigned),
 which does not affect the bootstrap.
 
-**Fixed arity.** A function has a fixed number of parameters, and calling it
-with another number is an error. This also holds for primitives: `+` takes
+**Arity.** A function whose parameters are a list has a fixed number of
+them, and calling it with another number is an error. One whose parameters are
+a name takes any number of arguments. Primitives have a fixed number: `+` takes
 two operands.
 
 **Evaluation order is left to right.** A call evaluates its operator, then
@@ -814,7 +820,9 @@ SHA-256: a 32-bit rotation masks before it shifts left, since
   frame pointer. `sp` is left to the system, so a push needs no 16-byte
   alignment.
 - **Calls.** The caller pushes the function and the arguments. The callee pops
-  them, which lets a tail call replace its frame with one of another size.
+  them, which lets a tail call replace its frame with one of another size. A
+  function that takes its arguments as a list gathers them into one first, so
+  that its frame is that of one parameter.
 - **Closures** hold copies of the values they capture.
 - **Literals.** A string is a static object. A quoted list or symbol is built
   just before the top-level form that holds it, by code, so the static data
@@ -911,7 +919,7 @@ running the code meets exits with its status.
 **Macros**, in the middle language:
 
 - A macro is a function from a whole form to its expansion, defined in the
-  compile-time globals, so it needs no rest parameters. The middle language
+  compile-time globals. The middle language
   has a form that defines a macro and one that defines a helper at compile
   time. Their names are decided with it.
 - Expansion is a pass of its own, before the checks. It takes the top-level
@@ -965,8 +973,8 @@ Nothing else matters until lc1 == lc2.
 
 1. **The middle language.** The bootstrap compiler learns to compile into
    memory, then macros on that (see
-   [Compilation into memory](#compilation-into-memory)), local mutation and
-   rest parameters. It then stops growing.
+   [Compilation into memory](#compilation-into-memory)) and local mutation.
+   It then stops growing.
 2. **The second compiler**, written in the middle language. At first it
    accepts the middle language and optimizes nothing.
 3. **Garbage collection**, in the runtime that the second compiler emits:

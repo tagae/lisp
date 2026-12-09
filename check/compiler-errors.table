@@ -44,6 +44,8 @@
 18 (def syscall 1)
 18 (fn (do) 1)
 18 (fn (nil) 1)
+18 (fn if 1)
+18 (fn t 1)
 18 (let ((t 1)) t)
 18 (let ((address-of 1)) 1)
 18 (set! t 1)

@@ -204,9 +204,12 @@ static value make_closure(value operands, value environment)
     check_parts(operands, 2, 2);
     parameters = pair_first(operands);
     body = second(operands);
-    check_list(parameters);
-    for (x = parameters; x != NIL; x = pair_rest(x)) {
-        check_name(pair_first(x));
+    /* A list of names, or a name, which takes all the arguments as a list. */
+    if (!has_type(parameters, TYPE_SYMBOL)) {
+        check_list(parameters);
+        for (x = parameters; x != NIL; x = pair_rest(x)) {
+            check_name(pair_first(x));
+        }
     }
     closure = make_object(TYPE_FUNCTION, 0, CLOSURE_WORDS);
     object_words(closure)[KIND] = CLOSURE;
@@ -319,14 +322,23 @@ static void apply_closure(struct step *step, value closure, size_t base)
 
     /* The arguments are all evaluated, so what this level bound can go: this is the tail call. */
     frame_top = step->frame_base;
-    for (; parameters != NIL; parameters = pair_rest(parameters)) {
-        if (next == argument_count) {
+    if (has_type(parameters, TYPE_SYMBOL)) {
+        value list = NIL;
+
+        for (next = argument_count; next > base; next--) {
+            list = make_pair(arguments[next - 1], list);
+        }
+        environment = bind(environment, parameters, list, capturing);
+    } else {
+        for (; parameters != NIL; parameters = pair_rest(parameters)) {
+            if (next == argument_count) {
+                fail(ERROR_ARGUMENT_COUNT);
+            }
+            environment = bind(environment, pair_first(parameters), arguments[next++], capturing);
+        }
+        if (next != argument_count) {
             fail(ERROR_ARGUMENT_COUNT);
         }
-        environment = bind(environment, pair_first(parameters), arguments[next++], capturing);
-    }
-    if (next != argument_count) {
-        fail(ERROR_ARGUMENT_COUNT);
     }
     argument_count = base;
     step->environment = environment;

@@ -28,6 +28,20 @@
 (expect "same-literal\n" (identical? (literal) (literal)))
 (expect "other-literal\n" (if (identical? "literal" "literal") nil t))
 
+; A name in place of the parameters takes all the arguments, as a list.
+(def all (fn arguments arguments))
+(expect "rest-none\n" (identical? (all) nil))
+(expect "rest-some\n"
+        (let ((three (all 1 'b "c")))
+          (and (identical? (length three) 3)
+               (identical? (first three) 1)
+               (identical? (second three) 'b))))
+(def keep (fn arguments (fn () arguments)))
+(expect "rest-captured\n" (identical? (second ((keep 1 2))) 2))
+(def ping (fn arguments (if (< 0 (first arguments)) (pong (- (first arguments) 1)) arguments)))
+(def pong (fn (n) (ping n 'a 'b)))
+(expect "rest-tail-call\n" (identical? (length (ping 1000000)) 3))
+
 ; Left to right: this writes 123.
 (do (print "1") ((do (print "2") (fn (a b) nil)) (print "3") nil))
 (print "\n")

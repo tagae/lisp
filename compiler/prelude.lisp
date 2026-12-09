@@ -15,6 +15,9 @@
 
 ; Lists.
 
+; Its arguments, as a list.
+(def list (fn elements elements))
+
 (def second (fn (list) (first (rest list))))
 (def third (fn (list) (first (rest (rest list)))))
 

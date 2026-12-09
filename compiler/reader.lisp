@@ -69,7 +69,7 @@
   (fn (reader)
     (do (skip-blanks! reader)
         (if (not (peek reader)) (unbalanced))
-        (pair 'quote (pair (read-form reader) nil)))))
+        (list 'quote (read-form reader)))))
 
 (def escape-value
   (fn (byte)

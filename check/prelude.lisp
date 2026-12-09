@@ -19,6 +19,9 @@
 (expect ">=" (and (>= 2 1) (>= 1 1) (not (>= 1 2))))
 
 ; Lists.
+(is-list "list" (list 'a 'b 'c) '(a b c))
+(is "list-empty" (list) nil)
+(is "list-as-value" (first (second (map list '(a b)))) 'b)
 (is "second" (second '(a b c)) 'b)
 (is "length" (length '(a b c)) 3)
 (is "length-empty" (length nil) 0)
