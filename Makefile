@@ -6,6 +6,9 @@
 
 .DEFAULT_GOAL := test
 
+# Not empty, check/compiler does not name each case as it runs; `make test CHECK_QUIET=` has it do.
+export CHECK_QUIET ?= 1
+
 # The C compilers that build the interpreter. Each gets a build of its own, build/<compiler>/, and
 # every one of them must work: tcc is a requirement, not a convenience, because the bootstrap has to
 # stay within reach of a C compiler far smaller than gcc.

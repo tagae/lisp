@@ -13,6 +13,7 @@
 # On another host, only that each build makes the same compiler for both.
 #
 # Usage, from the repository root: check/compiler build/<compiler>/interpreter... (`make test`)
+# It names each case as it runs, unless CHECK_QUIET is not empty, as `make test` has it by default.
 
 set -o errexit -o nounset
 
@@ -32,9 +33,9 @@ limited() {
     perl -e 'alarm 60; exec @ARGV' "$@"
 }
 
-# begin CASE...: says what is being checked.
+# begin CASE...: says what is being checked, unless CHECK_QUIET is not empty.
 begin() {
-    echo "$*"
+    [ -n "${CHECK_QUIET:-}" ] || echo "$*"
 }
 
 failed=
