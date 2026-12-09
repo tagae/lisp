@@ -40,9 +40,10 @@
 /*
  * How deeply evaluation may recurse: one level more is `stack overflow`. A level is the evaluation
  * of a list that is not in tail position. Portable C cannot tell when its stack is about to run
- * out, so the limit has to be reached first, with whichever compiler built the interpreter.
+ * out, so the limit has to be reached first, with whichever compiler built the interpreter: tcc's
+ * frames are the largest, and 10000 levels of them overflow the usual 8 MB stack.
  */
-#define EVAL_MAX_DEPTH 10000
+#define EVAL_MAX_DEPTH 8000
 
 /* A primitive gets its arguments, as many as its arity, and returns its value. */
 typedef value primitive_function(const value *arguments);

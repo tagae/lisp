@@ -284,7 +284,7 @@ static void check_depth(void)
     /* Recursion that is not in tail position, close to the limit. */
     CHECK_EVAL("(def count (fn (n) (if (zero? n) 'done (do (count (down n))))))"
                "(def dig (fn (n) (if (zero? n) 'done (let ((x (dig (down n)))) x))))"
-               "(pair (count 9000) (dig 9000))",
+               "(pair (count 7000) (dig 7000))",
                "(done . done)");
 }
 
