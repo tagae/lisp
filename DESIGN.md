@@ -119,6 +119,11 @@ on proper tail calls, on conditions and restarts, and on true parallelism (see
 continuation-passing transform makes a closure for each call that is not in
 tail position, which only a heap that is collected can afford.
 
+**Destructuring**, as in JavaScript (`const [x, y] = point`): should a binding
+be able to take a value apart by its shape? It will make more sense if and when
+vectors and maps get a syntax of their own, which a pattern would mirror (see
+the richer syntax of [generation one](#generation-one--the-two-languages)).
+
 
 Target and host
 ---------------
