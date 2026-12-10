@@ -98,17 +98,34 @@ Each part of this document then moves into such checks once it is built.
 the sense of [E](https://en.wikipedia.org/wiki/E_(programming_language)) and
 of Caja, which brought its model to JavaScript (Mark S. Miller is among the
 designers of both): authority travels only along references, so a program
-can reach only what it was handed. A plain program cannot read a file, write to a stream, exit or enter
-the system unless it is granted that. Today the duals are globals that any
-code can call, and the compile-only primitives reach memory and the system
-directly, so this changes Lisp-0 itself and must be settled before Lisp-0 is
-frozen. Open: how a program is granted what it may do, what stays inside the
-runtime, and how the compiler, which needs its files, is granted them.
+can reach only what it was handed. A plain program cannot read a file, write
+to a stream, exit or enter the system unless it is granted that. Today the
+duals are globals that any code can call, and the compile-only primitives
+reach memory and the system directly, so this changes Lisp-0 itself and must
+be settled before Lisp-0 is frozen. It changes how the compiler is written
+too: to call a function that writes to a file, the caller must first obtain a
+reference to that file. Open: how such a reference, and whatever else a
+program may do, is granted, to the compiler as to any program, and what stays
+inside the runtime.
 
 **Namespaces or packages**, as Common Lisp has, are to be assessed. Which
 names a piece of code can refer to decides what it can reach, so they are to
 be designed together with the capabilities: what a namespace exports is what
 others are handed.
+
+**Streams.** The compiler is to read its source from a stream and write its
+output to one, without knowing whether it is a file or something else. The
+basic way to get at a file is to be `stream-file`, which gives some form of
+stream on it. Today `read-file` and `write-file` move a whole file as a
+bytevector. Open: how streams are supported.
+
+**A compiler without side effects.** Apart from reading its input and writing
+its output, the compiler is to work entirely in memory, holding the compiled
+program as a data structure or a stream of data. A check can then give a
+source as literal bytes and get the output as bytes in memory, to test what a
+construct compiles to. Today `compile-program` already gives the executable as
+a bytevector, but an error in a source writes to stderr and exits, and the
+compiler keeps the target and other state in globals.
 
 **Continuations.** A way to capture the rest of a computation, by
 continuation-passing style or otherwise, on which libraries can build
