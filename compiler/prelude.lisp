@@ -102,11 +102,7 @@
           (vector-set! new 1 0)
           new))))
 (def buffer-length (fn (buffer) (vector-get buffer 1)))
-; The bytevector that holds the bytes, from its index 0 on, for reading without a copy. It changes
-; as the buffer grows.
-(def buffer-storage (fn (buffer) (vector-get buffer 0)))
 (def buffer-get (fn (buffer i) (bytes-get (vector-get buffer 0) i)))
-(def buffer-set! (fn (buffer i byte) (bytes-set! (vector-get buffer 0) i byte)))
 
 (def capacity-for
   (fn (capacity needed)
@@ -136,12 +132,6 @@
         (vector-set! buffer 1 (+ (buffer-length buffer) count)))))
 (def buffer-add-bytes!
   (fn (buffer source) (buffer-add-prefix! buffer source (bytes-length source))))
-
-(def buffer-add-string!
-  (fn (buffer string)
-    (do (buffer-reserve! buffer (string-length string))
-        (string-copy! string (vector-get buffer 0) (buffer-length buffer))
-        (vector-set! buffer 1 (+ (buffer-length buffer) (string-length string))))))
 
 ; What the buffer holds, as a new bytevector of that length.
 (def buffer->bytes

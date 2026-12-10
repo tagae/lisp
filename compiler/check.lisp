@@ -144,34 +144,26 @@
     (cond ((symbol? x) (if (and (reserved? x) (not (identical? x 't))) (reserved-name)))
           ((pair? x) (check-form x)))))
 
-; `defined` is a table of the names of the globals that have a definition.
+; `defined` is a list of the names of the globals that have a definition. Gives it with the name of
+; this one in front.
 (def check-definition
   (fn (operands defined)
     (do (check-count operands 2 2)
         (check-name (first operands))
-        (if (table-get defined (symbol-name (first operands)))
+        (if (member? (first operands) defined)
             (compile-error 19 "already defined"))
-        (table-set! defined (symbol-name (first operands)) t)
-        (check-expression (second operands)))))
+        (check-expression (second operands))
+        (pair (first operands) defined))))
 
 (def check-top-level
   (fn (forms defined)
     (if forms
         (let ((form (first forms)))
-          (do (if (and (pair? form) (identical? (first form) 'def))
-                  (check-definition (rest form) defined)
-                  (check-expression form))
-              (check-top-level (rest forms) defined))))))
-
-(def define-all!
-  (fn (defined entries)
-    (if entries
-        (do (table-set! defined (symbol-name (first (first entries))) t)
-            (define-all! defined (rest entries))))))
+          (if (and (pair? form) (identical? (first form) 'def))
+              (check-top-level (rest forms) (check-definition (rest form) defined))
+              (do (check-expression form)
+                  (check-top-level (rest forms) defined)))))))
 
 ; Fails at the first thing wrong in the forms of a program, in their order.
 (def check-program
-  (fn (forms)
-    (let ((defined (table)))
-      (do (define-all! defined inline-primitives)
-          (check-top-level forms defined)))))
+  (fn (forms) (check-top-level forms (map first inline-primitives))))

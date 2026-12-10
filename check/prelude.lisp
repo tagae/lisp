@@ -73,18 +73,18 @@
 (is "buffer-empty" (buffer-length b) 0)
 (is-string "buffer-empty-string" (buffer->string b) "")
 (buffer-push! b 65)
-(buffer-add-string! b "bc")
+(buffer-add-bytes! b (string->bytes "bc"))
 (buffer-add-prefix! b (string->bytes "dexx") 2)
 (is-string "buffer-content" (buffer->string b) "Abcde")
 (is "buffer-get" (buffer-get b 1) 98)
-(buffer-set! b 0 97)
-(is-string "buffer-set!" (buffer->string b) "abcde")
 (is "buffer->bytes" (bytes-length (buffer->bytes b)) 5)
 ; One addition larger than twice the room there is.
-(buffer-add-string! b "0123456789012345678901234567890123456789012345678901234567890123456789")
+(buffer-add-bytes!
+  b
+  (string->bytes "0123456789012345678901234567890123456789012345678901234567890123456789"))
 (is "buffer-grows-at-once" (buffer-length b) 75)
 (is "buffer-grows-at-once-end" (buffer-get b 74) 57)
-(is "buffer-grows-at-once-start" (buffer-get b 0) 97)
+(is "buffer-grows-at-once-start" (buffer-get b 0) 65)
 (def push-many
   (fn (buffer i count)
     (if (< i count)

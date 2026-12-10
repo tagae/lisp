@@ -53,11 +53,11 @@
 ; A string object at the label, made here once and for all.
 (def string-data
   (fn (place string)
-    (let ((object (buffer)))
-      (do (emit-64! object (+ (shift-left (string-length string) 8) 2))
-          (buffer-add-string! object string)
-          (align! object 8)
-          (data place 8 (buffer->bytes object))))))
+    (let ((length (string-length string)))
+      (data place
+            8
+            (binary->bytes (list (little-64 (+ (shift-left length 8) 2))
+                                 (padded (string->bytes string) (align-up length 8))))))))
 
 ; Common sequences.
 

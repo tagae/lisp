@@ -1,5 +1,5 @@
 ; The assembler: ARM64 instructions as values, the assembling of them into bytes, with labels for
-; what is not known yet, and the writing of numbers as bytes, which the file writers use too.
+; what is not known yet, and bytes as values, which the file writers use too.
 ;
 ; Code is a fragment, which is one of:
 ;
@@ -26,31 +26,34 @@
         (print-error "\n")
         (exit 70))))
 
-; Numbers as bytes, least significant first, at the end of a buffer.
+; Bytes as values. A binary is `nil`, which is nothing, a byte, a bytevector, or a list of
+; binaries, which follow each other.
 
-(def emit-16!
-  (fn (buffer n)
-    (do (buffer-push! buffer (bit-and n 255))
-        (buffer-push! buffer (bit-and (shift-right n 8) 255)))))
-(def emit-32!
-  (fn (buffer n)
-    (do (emit-16! buffer n)
-        (emit-16! buffer (shift-right n 16)))))
-(def emit-64!
-  (fn (buffer n)
-    (do (emit-32! buffer n)
-        (emit-32! buffer (shift-right n 32)))))
+(def add-binary!
+  (fn (buffer binary)
+    (cond ((not binary) nil)
+          ((integer? binary) (buffer-push! buffer binary))
+          ((pair? binary)
+           (do (add-binary! buffer (first binary))
+               (add-binary! buffer (rest binary))))
+          (t (buffer-add-bytes! buffer binary)))))
 
-(def emit-zeros!
-  (fn (buffer count)
-    (if (< 0 count)
-        (do (buffer-push! buffer 0)
-            (emit-zeros! buffer (- count 1))))))
+(def binary->bytes
+  (fn (binary)
+    (let ((all (buffer)))
+      (do (add-binary! all binary)
+          (buffer->bytes all)))))
+
+; The bytevector, followed by zeros up to `length` bytes.
+(def padded
+  (fn (content length) (list content (bytes (- length (bytes-length content))))))
+
+; Numbers, least significant byte first.
+(def little-16 (fn (n) (list (bit-and n 255) (bit-and (shift-right n 8) 255))))
+(def little-32 (fn (n) (list (little-16 n) (little-16 (shift-right n 16)))))
+(def little-64 (fn (n) (list (little-32 n) (little-32 (shift-right n 32)))))
 
 (def align-up (fn (n alignment) (* (quotient (+ n (- alignment 1)) alignment) alignment)))
-(def align!
-  (fn (buffer alignment)
-    (emit-zeros! buffer (- (align-up (buffer-length buffer) alignment) (buffer-length buffer)))))
 
 ; The 32-bit number at `at` in a bytevector.
 (def read-32
@@ -76,10 +79,7 @@
 
 ; A word of data that holds `n`.
 (def data-word
-  (fn (label n)
-    (let ((word (buffer)))
-      (do (emit-64! word n)
-          (data label 8 (buffer->bytes word))))))
+  (fn (label n) (data label 8 (binary->bytes (little-64 n)))))
 
 ; Instructions. A register is its number, from 0 to 31. Number 31 is the zero register in the
 ; operations between registers, and the stack pointer as the base of a load or a store and in an
@@ -305,10 +305,19 @@
         (vector-set! label 1 offset))))
 
 (def lay-out-data!
-  (fn (label alignment bytes data)
-    (do (align! data alignment)
-        (place! label 'data (buffer-length data))
-        (buffer-add-bytes! data bytes))))
+  (fn (label alignment content data)
+    (let ((end (buffer-length data)))
+      (do (buffer-add-bytes! data (bytes (- (align-up end alignment) end)))
+          (place! label 'data (buffer-length data))
+          (buffer-add-bytes! data content)))))
+
+; Appends an instruction to the code. There are too many to make a binary of each.
+(def emit-32!
+  (fn (code word)
+    (do (buffer-push! code (bit-and word 255))
+        (buffer-push! code (bit-and (shift-right word 8) 255))
+        (buffer-push! code (bit-and (shift-right word 16) 255))
+        (buffer-push! code (bit-and (shift-right word 24) 255)))))
 
 ; Lays out a fragment at the end of the code and of the data, and gives the references that it
 ; holds, each with its offset in the code, in front of those in `references`.

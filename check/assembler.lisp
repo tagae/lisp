@@ -9,22 +9,25 @@
 (def word-at (fn (code index) (read-32 code (* index 4))))
 
 ; Numbers as bytes.
-(def b (buffer))
-(emit-64! b 0x123456789AB)
-(expect "emit-64!"
-        (and (identical? (buffer-length b) 8)
-             (identical? (buffer-get b 0) 0xAB)
-             (identical? (buffer-get b 5) 0x01)
-             (identical? (buffer-get b 7) 0)))
-(def bs (buffer->bytes b))
+(def bs (binary->bytes (little-64 0x123456789AB)))
+(expect "little-64"
+        (and (identical? (bytes-length bs) 8)
+             (identical? (bytes-get bs 0) 0xAB)
+             (identical? (bytes-get bs 5) 0x01)
+             (identical? (bytes-get bs 7) 0)))
 (expect "read-32" (identical? (read-32 bs 0) 0x456789AB))
 (patch-32! bs 4 0xFEDCBA98)
 (expect "patch-32!" (identical? (read-32 bs 4) 0xFEDCBA98))
-(align! b 16)
-(expect "align!" (identical? (buffer-length b) 16))
-(align! b 16)
-(expect "align!-aligned" (identical? (buffer-length b) 16))
 (expect "align-up" (and (identical? (align-up 0 8) 0) (identical? (align-up 9 8) 16)))
+
+; Binaries, of each kind of part.
+(def joined (binary->bytes (list 1 nil (list (bytes 2) 4) (padded (string->bytes "a") 3))))
+(expect "binary->bytes"
+        (and (identical? (bytes-length joined) 7)
+             (identical? (bytes-get joined 0) 1)
+             (identical? (bytes-get joined 3) 4)
+             (identical? (bytes-get joined 4) 97)
+             (identical? (bytes-get joined 6) 0)))
 
 ; Instructions without labels.
 (is-word "movz" (movz 0 1 0) 0xD2800020)

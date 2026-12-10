@@ -13,58 +13,56 @@
 ; The headers of the file, rounded up for the code to start at.
 (def elf-code-offset (align-up (+ elf-header-length (* 3 elf-program-header-length)) 16))
 
-(def elf-header!
-  (fn (file entry)
-    (do (buffer-push! file 127)
-        (buffer-add-string! file "ELF")
-        (buffer-push! file 2) ; 64 bits,
-        (buffer-push! file 1) ; least significant byte first,
-        (buffer-push! file 1) ; version 1.
-        (emit-zeros! file 9)
-        (emit-16! file 2) ; An executable
-        (emit-16! file 183) ; for arm64.
-        (emit-32! file 1)
-        (emit-64! file entry)
-        (emit-64! file elf-header-length) ; Where the program headers are.
-        (emit-64! file 0) ; No section headers.
-        (emit-32! file 0)
-        (emit-16! file elf-header-length)
-        (emit-16! file elf-program-header-length)
-        (emit-16! file 3)
-        (emit-16! file 0)
-        (emit-16! file 0)
-        (emit-16! file 0))))
+(def elf-header
+  (fn (entry)
+    (list 127
+          (string->bytes "ELF")
+          2 ; 64 bits,
+          1 ; least significant byte first,
+          1 ; version 1.
+          (bytes 9)
+          (little-16 2) ; An executable
+          (little-16 183) ; for arm64.
+          (little-32 1)
+          (little-64 entry)
+          (little-64 elf-header-length) ; Where the program headers are.
+          (little-64 0) ; No section headers.
+          (little-32 0)
+          (little-16 elf-header-length)
+          (little-16 elf-program-header-length)
+          (little-16 3)
+          (little-16 0)
+          (little-16 0)
+          (little-16 0))))
 
-(def elf-program-header!
-  (fn (file kind flags offset address length alignment)
-    (do (emit-32! file kind)
-        (emit-32! file flags)
-        (emit-64! file offset)
-        (emit-64! file address)
-        (emit-64! file address)
-        (emit-64! file length)
-        (emit-64! file length)
-        (emit-64! file alignment))))
+(def elf-program-header
+  (fn (kind flags offset address length alignment)
+    (list (little-32 kind)
+          (little-32 flags)
+          (little-64 offset)
+          (little-64 address)
+          (little-64 address)
+          (little-64 length)
+          (little-64 length)
+          (little-64 alignment))))
 
 ; The executable of an assembly, as a bytevector.
 (def elf-executable
   (fn (assembly)
-    (let ((data (assembly-data assembly))
-          (file (buffer)))
+    (let ((data (assembly-data assembly)))
       (let ((text-length (+ elf-code-offset (bytes-length (assembly-code assembly)))))
         (let ((data-offset (align-up text-length elf-alignment)))
-          (do (elf-header! file (+ elf-base elf-code-offset))
-              ; Loaded, readable and executable: PT_LOAD, R and X.
-              (elf-program-header! file 1 5 0 elf-base text-length elf-alignment)
-              ; Loaded, readable and writable.
-              (elf-program-header! file 1 6 data-offset (+ elf-base data-offset)
-                                   (bytes-length data) elf-alignment)
-              ; PT_GNU_STACK: the stack is readable and writable.
-              (elf-program-header! file 0x6474E551 6 0 0 0 16)
-              (emit-zeros! file (- elf-code-offset (buffer-length file)))
-              (buffer-add-bytes!
-                file
-                (link assembly (+ elf-base elf-code-offset) (+ elf-base data-offset)))
-              (emit-zeros! file (- data-offset (buffer-length file)))
-              (buffer-add-bytes! file data)
-              (buffer->bytes file)))))))
+          (let ((headers
+                  (binary->bytes
+                    (list (elf-header (+ elf-base elf-code-offset))
+                          ; Loaded, readable and executable: PT_LOAD, R and X.
+                          (elf-program-header 1 5 0 elf-base text-length elf-alignment)
+                          ; Loaded, readable and writable.
+                          (elf-program-header 1 6 data-offset (+ elf-base data-offset)
+                                              (bytes-length data) elf-alignment)
+                          ; PT_GNU_STACK: the stack is readable and writable.
+                          (elf-program-header 0x6474E551 6 0 0 0 16))))
+                (code (link assembly (+ elf-base elf-code-offset) (+ elf-base data-offset))))
+            (binary->bytes (list (padded headers elf-code-offset)
+                                 (padded code (- data-offset elf-code-offset))
+                                 data))))))))
