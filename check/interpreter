@@ -80,7 +80,7 @@ check_errors() {
     program closed '(write 1 (bytes 1))'
     status=0
     "$interpreter" "$work/closed.lisp" >&- 2>"$work/stderr" || status=$?
-    if [ $status -ne 42 ] || [ "$(cat "$work/stderr")" != 'error: write failed' ]; then
+    if [ $status -ne 41 ] || [ "$(cat "$work/stderr")" != 'error: write failed' ]; then
         echo "$interpreter, stdout closed: exit status $status: $(cat "$work/stderr")"
         failed=yes
     fi
@@ -90,7 +90,7 @@ check_command_line() {
     usage='usage: interpreter file... [-- argument...]'
     expect 2 '' "$usage"
     expect 2 '' "$usage" -- a
-    expect 40 '' 'error: cannot read file' "$work/missing.lisp"
+    expect 39 '' 'error: cannot read file' "$work/missing.lisp"
 
     program empty ''
     expect 0 '' '' "$work/empty.lisp"
@@ -136,7 +136,7 @@ d' '' "$work/echo.lisp" -- a 'b c' '' -- d
     # Nothing runs unless every file can be read.
     program unbalanced '('
     expect 16 '' 'error: unbalanced form' "$work/exit.lisp" "$work/unbalanced.lisp"
-    expect 40 '' 'error: cannot read file' "$work/exit.lisp" "$work/missing.lisp"
+    expect 39 '' 'error: cannot read file' "$work/exit.lisp" "$work/missing.lisp"
 }
 
 check_overflow_mode() {

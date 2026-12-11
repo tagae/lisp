@@ -24,12 +24,11 @@ enum error {
     ERROR_INDEX_RANGE = 34,
     ERROR_VALUE_RANGE = 35,
     ERROR_DIVISION_BY_ZERO = 36,
-    ERROR_SHIFT_RANGE = 37,
-    ERROR_STACK_OVERFLOW = 38,
-    ERROR_OUT_OF_MEMORY = 39,
-    ERROR_CANNOT_READ = 40,
-    ERROR_CANNOT_WRITE = 41,
-    ERROR_WRITE_FAILED = 42
+    ERROR_STACK_OVERFLOW = 37,
+    ERROR_OUT_OF_MEMORY = 38,
+    ERROR_CANNOT_READ = 39,
+    ERROR_CANNOT_WRITE = 40,
+    ERROR_WRITE_FAILED = 41
 };
 
 /* Reports the error and exits with its status. It does not return. */

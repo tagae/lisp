@@ -445,8 +445,8 @@ gives that string.
   implemented explicitly. Nothing relies on compiler flags such as `-fwrapv`.
 * Division truncates toward zero, which matches both ARM64 `sdiv` and C99 `/`. Dividing by zero is
   an error: `sdiv` returns 0 without trapping, and in C it is undefined.
-* Shift counts must be in 0–63. `lslv` and `asrv` use the count modulo 64, and in C a shift by 64 or
-  more is undefined.
+* Shift counts must be in 0–63, and any other is `value out of range`. `lslv` and `asrv` use the
+  count modulo 64, and in C a shift by 64 or more is undefined.
 
 **Errors.** Both sides check the type of every operand, every index, every argument count, division
 by zero and shift counts. Lisp-0 has a fixed table of errors, each with one message and one exit
@@ -492,12 +492,11 @@ therefore tests these errors against lc1 alone.
 | 34     | `index out of range`        | an index outside a string or a buffer   |
 | 35     | `value out of range`        | a number that a primitive cannot accept |
 | 36     | `division by zero`          | `quotient` by zero                      |
-| 37     | `shift count out of range`  | a shift count outside 0–63              |
-| 38     | `stack overflow`            | recursion too deep                      |
-| 39     | `out of memory`             | the heap is exhausted                   |
-| 40     | `cannot read file`          | `read-file` fails                       |
-| 41     | `cannot write file`         | `write-file` fails                      |
-| 42     | `write failed`              | `write` fails                           |
+| 37     | `stack overflow`            | recursion too deep                      |
+| 38     | `out of memory`             | the heap is exhausted                   |
+| 39     | `cannot read file`          | `read-file` fails                       |
+| 40     | `cannot write file`         | `write-file` fails                      |
+| 41     | `write failed`              | `write` fails                           |
 
 **Stack overflow and out of memory** are errors of the table, but also resource limits: where they
 happen is not defined and differs between the two sides. The differential corpus checks that

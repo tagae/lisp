@@ -193,7 +193,7 @@ chmod +x "$work/program"
 status=0
 : >"$work/stdout"
 limited "$work/program" >&- 2>"$work/stderr" || status=$?
-check_result 42 '' 'error: write failed' 'stdout closed'
+check_result 41 '' 'error: write failed' 'stdout closed'
 
 begin 'exit'
 source_file exit '(exit 7) (exit 8)'
@@ -206,6 +206,6 @@ begin 'a program that fills the heap'
 source_file fill '(def fill (fn () (bytes 100000000) (fill))) (fill)'
 build "$work/fill.lisp"
 chmod +x "$work/program"
-run 39 '' 'error: out of memory'
+run 38 '' 'error: out of memory'
 
 [ -z "$failed" ]

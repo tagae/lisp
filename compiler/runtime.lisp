@@ -16,8 +16,8 @@
       (syscall runtime-write-call 2 (runtime-bytes-address text) (bytes-length text) 0 0 0)
       (exit status))))
 
-(def runtime-cannot-read (fn () (runtime-fail 40 "error: cannot read file\n")))
-(def runtime-cannot-write (fn () (runtime-fail 41 "error: cannot write file\n")))
+(def runtime-cannot-read (fn () (runtime-fail 39 "error: cannot read file\n")))
+(def runtime-cannot-write (fn () (runtime-fail 40 "error: cannot write file\n")))
 (def runtime-out-of-range (fn () (runtime-fail 35 "error: value out of range\n")))
 
 ; Symbols. The table has every symbol, by its name.
@@ -60,7 +60,7 @@
   (fn (stream data)
     (if (or (< stream 1) (< 2 stream)) (runtime-out-of-range))
     (if (not (runtime-write-all stream (runtime-bytes-address data) (bytes-length data)))
-        (runtime-fail 42 "error: write failed\n"))))
+        (runtime-fail 41 "error: write failed\n"))))
 
 ; Files.
 

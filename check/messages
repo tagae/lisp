@@ -21,12 +21,11 @@ message_of() {
     34) echo 'index out of range' ;;
     35) echo 'value out of range' ;;
     36) echo 'division by zero' ;;
-    37) echo 'shift count out of range' ;;
-    38) echo 'stack overflow' ;;
-    39) echo 'out of memory' ;;
-    40) echo 'cannot read file' ;;
-    41) echo 'cannot write file' ;;
-    42) echo 'write failed' ;;
+    37) echo 'stack overflow' ;;
+    38) echo 'out of memory' ;;
+    39) echo 'cannot read file' ;;
+    40) echo 'cannot write file' ;;
+    41) echo 'write failed' ;;
     *) echo "no error $1" ;;
     esac
 }

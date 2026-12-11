@@ -23,7 +23,7 @@
  * The operands are checked from left to right, the type of each before its range. An index outside
  * its object is `index out of range`. A number that a primitive cannot accept is `value out of
  * range`: a negative length, a byte outside 0 to 255, and for `bytes->string` a count outside 0 to
- * the length of b, or a byte above 127 among those it takes. A shift count is from 0 to 63.
+ * the length of b, a byte above 127 among those it takes, and a shift count outside 0 to 63.
  */
 
 #ifndef PRIMITIVES_H

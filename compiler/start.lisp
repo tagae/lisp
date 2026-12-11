@@ -58,7 +58,7 @@
           (raw 5 0)
           (system-call 197 222) ; mmap
           (compare-immediate 0 0)
-          (fail-unless condition-at-least 39))))
+          (fail-unless condition-at-least 38))))
 
 ; Makes memory readable and writable: x0 is its start and x1 its length.
 (def protect
@@ -66,7 +66,7 @@
     (list (raw 2 3)
           (system-call 74 226) ; mprotect
           (compare-immediate 0 0)
-          (fail-unless condition-equal 39))))
+          (fail-unless condition-equal 38))))
 
 (def set-up-stack
   (fn ()
@@ -112,7 +112,7 @@
           (raw 3 8) ; The size of a mask, for Linux.
           (system-call 46 134) ; sigaction
           (compare-immediate 0 0)
-          (fail-unless condition-equal 39))))
+          (fail-unless condition-equal 38))))
 
 ; The symbol `t`, which exists before anything runs: predicates give it.
 (def make-truth
@@ -153,7 +153,7 @@
             (branch-if condition-unsigned-at-most fits)
             (load-slot 10 heap-end-slot)
             (compare 9 10)
-            (fail-unless condition-unsigned-at-most 39)
+            (fail-unless condition-unsigned-at-most 38)
             ; What is missing, rounded up to 16 MB.
             (subtract 19 9 26)
             (raw 10 0xFFFFFF)
@@ -181,9 +181,8 @@
     (34 "error: index out of range\n")
     (35 "error: value out of range\n")
     (36 "error: division by zero\n")
-    (37 "error: shift count out of range\n")
-    (38 "error: stack overflow\n")
-    (39 "error: out of memory\n")
+    (37 "error: stack overflow\n")
+    (38 "error: out of memory\n")
     (70 "internal error: memory fault\n")))
 
 ; Each status, with the label of the code that reports its error.
@@ -227,7 +226,7 @@
           (raw 10 guard-size)
           (compare 9 10)
           (skip-if condition-unsigned-at-least)
-          (branch (error-label 38))
+          (branch (error-label 37))
           (branch (error-label 70)))))
 
 ; The words of the data that are not the program's globals.

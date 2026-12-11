@@ -169,7 +169,7 @@ static value shift_signed(value word, uint64_t count) {
 
 static uint64_t check_shift(const value *x) {
     check_fixnum(x[0]);
-    return check_below(x[1], 64, ERROR_SHIFT_RANGE);
+    return check_below(x[1], 64, ERROR_VALUE_RANGE);
 }
 
 static value primitive_shift_left(const value *x) {

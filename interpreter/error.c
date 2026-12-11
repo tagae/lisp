@@ -33,8 +33,6 @@ static const char *message(enum error error) {
         return "value out of range";
     case ERROR_DIVISION_BY_ZERO:
         return "division by zero";
-    case ERROR_SHIFT_RANGE:
-        return "shift count out of range";
     case ERROR_STACK_OVERFLOW:
         return "stack overflow";
     case ERROR_OUT_OF_MEMORY:

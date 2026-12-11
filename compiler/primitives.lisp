@@ -71,7 +71,7 @@
   (fn ()
     (list (check-fixnums)
           (compare-immediate 1 512)
-          (fail-unless condition-unsigned-below 37)
+          (fail-unless condition-unsigned-below 35)
           (shift-right-signed-immediate 9 1 3))))
 (def emit-shift-left
   (fn ()
@@ -150,7 +150,7 @@
           (compare-immediate 0 0)
           (fail-unless condition-at-least 35)
           (shift-right-immediate 9 0 35)
-          (fail-unless-zero 9 39))))
+          (fail-unless-zero 9 38))))
 
 ; Allocates an object of x22 bytes, header and padding apart, and writes its header: the address of
 ; the object, not yet tagged, is left in x0.
