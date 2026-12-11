@@ -13,20 +13,22 @@
 
 #include "eval.h"
 
+#include <limits.h>
 #include <string.h>
 
 #include "error.h"
 #include "heap.h"
 #include "symbol.h"
 
+#define NO_LIMIT UINT_MAX
 #define MAX_PRIMITIVES 64
 #define MAX_ARGUMENTS (((size_t)1) << 18)
 #define FRAME_WORDS (((size_t)3) << 18)
 
 /* The special forms, and then the call, which is what a list is otherwise. */
-enum form { QUOTE, IF, FN, DEF, DO, LET, COND, AND, OR, CALL };
+enum form { QUOTE, IF, FN, DEF, LET, COND, AND, OR, CALL };
 
-static const char *const special_names[CALL] = {"quote", "if",   "fn",  "def", "do",
+static const char *const special_names[CALL] = {"quote", "if",   "fn",  "def",
                                                 "let",   "cond", "and", "or"};
 
 static value specials[CALL];
@@ -66,7 +68,8 @@ static int depth;
  * the expression, and the loop goes on.
  */
 struct step {
-    value x; /* The expression to go on with or, once done, its value. */
+    value x;    /* The expression to go on with or, once done, its value. */
+    value body; /* The expressions of a body that are still to go, or `nil`. */
     value environment;
     int capturing;     /* Whether new bindings go on the heap. */
     size_t frame_base; /* The top of the frame stack when this level started. */
@@ -129,17 +132,13 @@ static void finish(struct step *step, value result) {
     step->done = 1;
 }
 
-/* Evaluates all the expressions of a `do` but the last, which is left to the loop. */
-static void enter_do(struct step *step, value expressions) {
-    if (expressions == NIL) {
-        finish(step, NIL);
-        return;
-    }
-    for (; pair_rest(expressions) != NIL; expressions = pair_rest(expressions)) {
-        eval(pair_first(expressions), step->environment, step->capturing);
-    }
-    step->x = pair_first(expressions);
-}
+/*
+ * Has the loop go through the expressions of a body: it evaluates all but the last, and leaves the
+ * last to itself. They are not evaluated here, so that what recurses through them takes no more
+ * stack than any other recursion. A body has at least one, which the form that holds it has
+ * checked.
+ */
+static void enter_body(struct step *step, value expressions) { step->body = expressions; }
 
 /* Fails unless `x` is a list of at least `least` and at most `most` elements. */
 static void check_parts(value x, unsigned least, unsigned most) {
@@ -167,20 +166,24 @@ static void check_name(value x) {
 
 static value second(value list) { return pair_first(pair_rest(list)); }
 
+static int has_fn(value x);
+
+/* Whether any of the expressions has a `fn` form in it. */
+static int any_has_fn(value expressions) {
+    for (; is_pair(expressions); expressions = pair_rest(expressions)) {
+        if (has_fn(pair_first(expressions))) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* Whether evaluating the expression can make a closure: whether a `fn` form is anywhere in it. */
 static int has_fn(value x) {
     if (!is_pair(x) || pair_first(x) == specials[QUOTE]) {
         return 0;
     }
-    if (pair_first(x) == specials[FN]) {
-        return 1;
-    }
-    for (; is_pair(x); x = pair_rest(x)) {
-        if (has_fn(pair_first(x))) {
-            return 1;
-        }
-    }
-    return 0;
+    return pair_first(x) == specials[FN] || any_has_fn(x);
 }
 
 static value make_closure(value operands, value environment) {
@@ -189,9 +192,9 @@ static value make_closure(value operands, value environment) {
     value body;
     value x;
 
-    check_parts(operands, 2, 2);
+    check_parts(operands, 2, NO_LIMIT);
     parameters = pair_first(operands);
-    body = second(operands);
+    body = pair_rest(operands);
     /* A list of names, or a name, which takes all the arguments as a list. */
     if (!has_type(parameters, TYPE_SYMBOL)) {
         check_list(parameters);
@@ -204,7 +207,7 @@ static value make_closure(value operands, value environment) {
     object_words(closure)[PARAMETERS] = parameters;
     object_words(closure)[BODY] = body;
     object_words(closure)[ENVIRONMENT] = environment;
-    object_words(closure)[CAPTURING] = (value)has_fn(body);
+    object_words(closure)[CAPTURING] = (value)any_has_fn(body);
     return closure;
 }
 
@@ -235,7 +238,7 @@ static void enter_let(struct step *step, value operands) {
     value bindings;
     value extended = step->environment;
 
-    check_parts(operands, 2, 2);
+    check_parts(operands, 2, NO_LIMIT);
     bindings = pair_first(operands);
     check_list(bindings);
     for (; bindings != NIL; bindings = pair_rest(bindings)) {
@@ -249,16 +252,16 @@ static void enter_let(struct step *step, value operands) {
         extended = bind(extended, pair_first(binding), x, step->capturing);
     }
     step->environment = extended;
-    step->x = second(operands);
+    enter_body(step, pair_rest(operands));
 }
 
 static void enter_cond(struct step *step, value clauses) {
     for (; clauses != NIL; clauses = pair_rest(clauses)) {
         value clause = pair_first(clauses);
 
-        check_parts(clause, 2, 2);
+        check_parts(clause, 2, NO_LIMIT);
         if (eval(pair_first(clause), step->environment, step->capturing) != NIL) {
-            step->x = second(clause);
+            enter_body(step, pair_rest(clause));
             return;
         }
     }
@@ -324,7 +327,7 @@ static void apply_closure(struct step *step, value closure, size_t base) {
     argument_count = base;
     step->environment = environment;
     step->capturing = capturing;
-    step->x = words[BODY];
+    enter_body(step, words[BODY]);
 }
 
 static void enter_call(struct step *step) {
@@ -377,9 +380,6 @@ static void enter_list(struct step *step) {
     case DEF:
         define(step, operands);
         break;
-    case DO:
-        enter_do(step, operands);
-        break;
     case LET:
         enter_let(step, operands);
         break;
@@ -409,11 +409,20 @@ static value eval(value x, value environment, int capturing) {
     }
     depth++;
     step.x = x;
+    step.body = NIL;
     step.environment = environment;
     step.capturing = capturing;
     step.frame_base = frame_top;
     step.done = 0;
     while (!step.done) {
+        if (step.body != NIL) {
+            step.x = pair_first(step.body);
+            step.body = pair_rest(step.body);
+            if (step.body != NIL) {
+                eval(step.x, step.environment, step.capturing);
+                continue;
+            }
+        }
         if (is_pair(step.x)) {
             enter_list(&step);
         } else {

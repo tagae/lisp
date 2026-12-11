@@ -97,10 +97,10 @@
 ; Between registers, shifts, loads and stores, and the rest.
 (def compare-words
   (fn (words expected index)
-    (if words
-        (do (expect (string-append "word-" (integer->string index))
-                    (identical? (first words) (first expected)))
-            (compare-words (rest words) (rest expected) (+ index 1))))))
+    (cond (words
+           (expect (string-append "word-" (integer->string index))
+                   (identical? (first words) (first expected)))
+           (compare-words (rest words) (rest expected) (+ index 1))))))
 (compare-words
   (list (add 1 2 3)
         (subtract 1 2 3)

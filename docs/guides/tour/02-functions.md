@@ -6,8 +6,8 @@ Functions
 
 Arithmetic is made of calls too: `(* n n)` multiplies and `(+ a b)` adds.
 
-A function body is a single expression. When you want to do several things in order, wrap them in
-`do`, as `print-number` does.
+A body can have several expressions. They run in order, and the value of the last one is the result,
+as in `print-number` below.
 
 ```lisp
 (def square
@@ -16,11 +16,11 @@ A function body is a single expression. When you want to do several things in or
 (def sum-of-squares
   (fn (a b) (+ (square a) (square b))))
 
-; `print` takes a string, so a number is converted first. `do` runs expressions one after another.
+; `print` takes a string, so a number is converted first. The body runs both in order.
 (def print-number
   (fn (n)
-    (do (print (integer->string n))
-        (print "\n"))))
+    (print (integer->string n))
+    (print "\n")))
 
 (print-number (square 7))
 (print-number (sum-of-squares 3 4))

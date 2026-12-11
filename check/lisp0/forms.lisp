@@ -7,8 +7,9 @@
 (expect "if-true\n" (identical? (if 0 1 2) 1))
 (expect "if-false\n" (identical? (if nil 1 2) 2))
 (expect "if-no-else\n" (identical? (if nil 1) nil))
-(expect "do\n" (identical? (do 1 2) 2))
-(expect "do-empty\n" (identical? (do) nil))
+(expect "fn-body\n" (identical? ((fn () 1 2)) 2))
+(expect "let-body\n" (identical? (let ((a 1)) a 2) 2))
+(expect "cond-body\n" (identical? (cond (nil 1 2) (t 3 4)) 4))
 (expect "and\n" (identical? (and 1 2) 2))
 (expect "and-empty\n" (identical? (and) t))
 (expect "or\n" (identical? (or nil 2) 2))
@@ -43,7 +44,7 @@
 (expect "rest-tail-call\n" (identical? (length (ping 1000000)) 3))
 
 ; Left to right: this writes 123.
-(do (print "1") ((do (print "2") (fn (a b) nil)) (print "3") nil))
+(let () (print "1") ((let () (print "2") (fn (a b) nil)) (print "3") nil))
 (print "\n")
 
 ; Loops far deeper than any stack.

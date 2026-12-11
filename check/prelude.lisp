@@ -87,9 +87,9 @@
 (is "buffer-grows-at-once-start" (buffer-get b 0) 65)
 (def push-many
   (fn (buffer i count)
-    (if (< i count)
-        (do (buffer-push! buffer (remainder i 251))
-            (push-many buffer (+ i 1) count)))))
+    (cond ((< i count)
+           (buffer-push! buffer (remainder i 251))
+           (push-many buffer (+ i 1) count)))))
 (def holds-many?
   (fn (buffer i)
     (or (identical? i (buffer-length buffer))
@@ -127,9 +127,9 @@
 
 (def fill-table
   (fn (table i count)
-    (if (< i count)
-        (do (table-set! table (integer->string i) i)
-            (fill-table table (+ i 1) count)))))
+    (cond ((< i count)
+           (table-set! table (integer->string i) i)
+           (fill-table table (+ i 1) count)))))
 (def table-holds?
   (fn (table i count)
     (or (identical? i count)
@@ -153,11 +153,11 @@
 (def hex-digit (fn (n) (string-byte "0123456789abcdef" n)))
 (def hex-from
   (fn (bytes text i)
-    (if (< i (bytes-length bytes))
-        (do (buffer-push! text (hex-digit (shift-right (bytes-get bytes i) 4)))
-            (buffer-push! text (hex-digit (bit-and (bytes-get bytes i) 15)))
-            (hex-from bytes text (+ i 1)))
-        (buffer->string text))))
+    (cond ((< i (bytes-length bytes))
+           (buffer-push! text (hex-digit (shift-right (bytes-get bytes i) 4)))
+           (buffer-push! text (hex-digit (bit-and (bytes-get bytes i) 15)))
+           (hex-from bytes text (+ i 1)))
+          (t (buffer->string text)))))
 (def digest (fn (bytes start count) (hex-from (sha256 bytes start count) (buffer) 0)))
 (def digest-of (fn (string) (digest (string->bytes string) 0 (string-length string))))
 
@@ -176,9 +176,9 @@
 (def counting (bytes 10000))
 (def count-into
   (fn (bytes i)
-    (if (< i (bytes-length bytes))
-        (do (bytes-set! bytes i (remainder i 251))
-            (count-into bytes (+ i 1))))))
+    (cond ((< i (bytes-length bytes))
+           (bytes-set! bytes i (remainder i 251))
+           (count-into bytes (+ i 1))))))
 (count-into counting 0)
 (def is-digest
   (fn (start count expected)

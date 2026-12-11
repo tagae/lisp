@@ -40,10 +40,10 @@
 
 (def define-slots!
   (fn (forms)
-    (if forms
-        (do (if (and (pair? (first forms)) (identical? (first (first forms)) 'def))
-                (table-set! global-slots (symbol-name (second (first forms))) (label)))
-            (define-slots! (rest forms))))))
+    (cond (forms
+           (if (and (pair? (first forms)) (identical? (first (first forms)) 'def))
+               (table-set! global-slots (symbol-name (second (first forms))) (label)))
+           (define-slots! (rest forms))))))
 
 (def global-slot
   (fn (name) (or (table-get global-slots (symbol-name name)) unbound-slot)))
@@ -267,12 +267,15 @@
           ((not (pair? x)) found)
           ((identical? (first x) 'quote) found)
           ((identical? (first x) 'fn)
-           (free-in (third x) (append (parameter-list (second x)) bound) environment found))
+           (free-in-all (rest (rest x))
+                        (append (parameter-list (second x)) bound)
+                        environment
+                        found))
           ((identical? (first x) 'let)
-           (free-in (third x)
-                    (append (map first (second x)) bound)
-                    environment
-                    (free-in-values (second x) bound environment found)))
+           (free-in-all (rest (rest x))
+                        (append (map first (second x)) bound)
+                        environment
+                        (free-in-values (second x) bound environment found)))
           (t (free-in-all x bound environment found)))))
 (def free-in-all
   (fn (list bound environment found)
@@ -311,20 +314,19 @@
             ((identical? head 'if) (generate-if (rest form) environment depth tail))
             ((identical? head 'fn) (list (generate-closure form environment) (finish tail)))
             ((identical? head 'def) (generate-definition (rest form) environment depth tail))
-            ((identical? head 'do) (generate-do (rest form) environment depth tail))
             ((identical? head 'let) (generate-let (rest form) environment depth tail))
             ((identical? head 'cond) (generate-cond (rest form) environment depth tail))
             ((identical? head 'and) (generate-and (rest form) environment depth tail))
             ((identical? head 'or) (generate-or (rest form) environment depth tail))
             (t (generate-call form environment depth tail))))))
 
-; The expressions of a `do`.
-(def generate-do
+; The expressions of a body, which are one or more: the value is that of the last.
+(def generate-body
   (fn (expressions environment depth tail)
-    (cond ((not expressions) (list (put-nil 0) (finish tail)))
-          ((not (rest expressions)) (generate (first expressions) environment depth tail))
-          (t (list (generate (first expressions) environment depth nil)
-                   (generate-do (rest expressions) environment depth tail))))))
+    (if (rest expressions)
+        (list (generate (first expressions) environment depth nil)
+              (generate-body (rest expressions) environment depth tail))
+        (generate (first expressions) environment depth tail))))
 
 ; Evaluates each expression and pushes its value.
 (def generate-pushed
@@ -370,7 +372,7 @@
           (list (generate (first (first clauses)) environment depth nil)
                 (compare-immediate 0 2)
                 (branch-if condition-equal next)
-                (generate (second (first clauses)) environment depth tail)
+                (generate-body (rest (first clauses)) environment depth tail)
                 (if (not tail) (branch end))
                 next
                 (generate-clauses (rest clauses) environment depth tail end)))
@@ -426,10 +428,10 @@
   (fn (operands environment depth tail)
     (let ((bindings (first operands)))
       (list (generate-pushed (map second bindings) environment depth)
-            (generate (second operands)
-                      (let-environment bindings environment depth)
-                      (+ depth (length bindings))
-                      tail)
+            (generate-body (rest operands)
+                           (let-environment bindings environment depth)
+                           (+ depth (length bindings))
+                           tail)
             (if (not tail) (drop (length bindings)))))))
 
 ; The slot of a global is in the data at its definition.
@@ -463,8 +465,8 @@
 (def generate-closure
   (fn (form environment)
     (let ((parameters (second form))
-          (body (third form)))
-      (let ((captured (reverse (free-in body (parameter-list parameters) environment nil)))
+          (body (rest (rest form))))
+      (let ((captured (reverse (free-in-all body (parameter-list parameters) environment nil)))
             (code (label))
             (after (label)))
         (list (load-captures captured environment)
@@ -538,13 +540,13 @@
             (push 25)
             (move 29 28)
             (move 25 0)
-            (generate body
-                      (parameter-environment
-                        names
-                        (length names)
-                        (captured-environment captured 0 nil))
-                      0
-                      (length names))))))
+            (generate-body body
+                           (parameter-environment
+                             names
+                             (length names)
+                             (captured-environment captured 0 nil))
+                           0
+                           (length names))))))
 
 ; Calls.
 

@@ -273,25 +273,25 @@ Its rules on data, truthiness and syntax are therefore those of the full languag
 It contains only what the compiler cannot reasonably do without, because every form and primitive is
 implemented twice: in C in the interpreter, and in the code generator.
 
-**Special forms**, all hardcoded: `quote`, `if`, `fn`, `def`, `do`, `let`, `cond`, `and`, `or`. A
-body, that of a `fn`, a `let` or a `cond` clause, is one expression: `do` is the one way to
-sequence. `if` may leave out its else branch, which is then `nil`. `(and)` is `t`. `(do)`, `(or)`,
-`(cond)` and a `cond` of which no clause matches are `nil`. `def` returns `nil`. The names of the
-special forms and of the [compile-only primitives](#primitives) are reserved, and so are `set!`,
-which has no meaning in Lisp-0 and is kept for the later languages, `t` and `nil`: they cannot name
-a global, a parameter or a `let` binding.
+**Special forms**, all hardcoded: `quote`, `if`, `fn`, `def`, `let`, `cond`, `and`, `or`. A body,
+that of a `fn`, a `let` or a `cond` clause, is one or more expressions, which run in order: its
+value is that of the last, and a body is the one way to sequence. `if` may leave out its else
+branch, which is then `nil`. `(and)` is `t`. `(or)`, `(cond)` and a `cond` of which no clause
+matches are `nil`. `def` returns `nil`. The names of the special forms and of the
+[compile-only primitives](#primitives) are reserved, and so are `set!`, which has no meaning in
+Lisp-0 and is kept for the later languages, `t` and `nil`: they cannot name a global, a parameter or
+a `let` binding.
 
 Their shapes, where `...` is any number of expressions and `else` is optional:
 
 ```text
 (quote datum)    'datum
 (if test then else)
-(fn (name ...) body)
-(fn name body)
+(fn (name ...) body ...)
+(fn name body ...)
 (def name value)
-(do expression ...)
-(let ((name value) ...) body)
-(cond (test body) ...)
+(let ((name value) ...) body ...)
+(cond (test body ...) ...)
 (and expression ...)
 (or expression ...)
 ```
@@ -304,15 +304,13 @@ test is `t` catches what the others do not.
 
 **Left out**, and why:
 
-* *Macros.* Hardcoding nine special forms in both implementations costs less than a macro expander,
+* *Macros.* Hardcoding eight special forms in both implementations costs less than a macro expander,
   and the compiled compiler never has to run a transformer at compile time, so compile-time eval
   drops off the critical path.
 * *`quasiquote`.* It needs three more reader characters and a recursive special form on both sides.
   The compiler builds lists with `list` and `pair`.
 * *Booleans and a separate empty list.* See [Truthiness](#semantic-rules).
 * *A character type, and anything outside ASCII.*
-* *Bodies of several expressions.* The compiler's source never writes one: a body that does several
-  things is a `do`, and one way to sequence is enough.
 * *Assignment.* `set!` would be one more special form, with an error of its own for a primitive that
   it targets, for the compiler's state alone, which vectors of one element hold as well.
 * *Parameters before a rest list, and `apply`.* A function takes a fixed number of arguments or all
@@ -322,10 +320,10 @@ test is `t` catches what the others do not.
   apart are forms, which hold only pairs, symbols, integers, strings and `nil`.
 * *A loop construct.*
 
-**Names** follow one rule: Clojure's short form where it has a good one (`fn`, `def`, `do`, `let`),
-whole English words otherwise (`first` and `rest`, not `car` and `cdr`), `?` at the end of a
-predicate and `!` at the end of a mutator. The names of the special forms and primitives in this
-document are confirmed.
+**Names** follow one rule: Clojure's short form where it has a good one (`fn`, `def`, `let`), whole
+English words otherwise (`first` and `rest`, not `car` and `cdr`), `?` at the end of a predicate and
+`!` at the end of a mutator. The names of the special forms and primitives in this document are
+confirmed.
 
 ### Semantic rules
 
@@ -403,8 +401,8 @@ its range. A form that could fail in two ways therefore fails the same way on bo
 **Proper tail calls.** Lisp-0 has no loop construct, so every loop is recursion, and proper tail
 calls are part of the language.
 
-* Tail positions are: the body of a `fn`, of a `let` and of a `cond` clause; the last expression of
-  `do`; both branches of `if`; the last operand of `and` and `or`.
+* Tail positions are: the last expression of the body of a `fn`, of a `let` and of a `cond` clause;
+  both branches of `if`; the last operand of `and` and `or`.
 * The interpreter's `eval` loops on tail positions instead of recursing.
 * The code generator tears down the frame and branches with `b`, not `bl`.
 

@@ -25,12 +25,12 @@
 (def compile-program
   (fn (target forms)
     (let ((program (append (map primitive-definition inline-primitives) forms)))
-      (do (begin-program! target program)
-          (let ((assembly (assemble (list (emit-start-up)
-                                          (map generate-top-level program)
-                                          (emit-exit)
-                                          (emit-routines)))))
-            (if (macos?) (macho-executable assembly) (elf-executable assembly)))))))
+      (begin-program! target program)
+      (let ((assembly (assemble (list (emit-start-up)
+                                      (map generate-top-level program)
+                                      (emit-exit)
+                                      (emit-routines)))))
+        (if (macos?) (macho-executable assembly) (elf-executable assembly))))))
 
 (def read-files
   (fn (paths forms)
@@ -40,8 +40,8 @@
 
 (def usage
   (fn ()
-    (do (print-error "usage: -- macos|linux output file...\n")
-        (exit 2))))
+    (print-error "usage: -- macos|linux output file...\n")
+    (exit 2)))
 
 (def target-named
   (fn (name)
@@ -51,10 +51,10 @@
 
 (def compile-command
   (fn (words)
-    (do (if (< (length words) 3) (usage))
-        (let ((target (target-named (first words)))
-              (forms (read-files (rest (rest words)) nil)))
-          (do (check-program forms)
-              (write-file (second words) (compile-program target forms)))))))
+    (if (< (length words) 3) (usage))
+    (let ((target (target-named (first words)))
+          (forms (read-files (rest (rest words)) nil)))
+      (check-program forms)
+      (write-file (second words) (compile-program target forms)))))
 
 (compile-command (arguments))

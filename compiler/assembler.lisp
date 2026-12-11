@@ -21,10 +21,10 @@
 ; A fault of the compiler, not of the program that it compiles.
 (def panic
   (fn (message)
-    (do (print-error "internal error: ")
-        (print-error message)
-        (print-error "\n")
-        (exit 70))))
+    (print-error "internal error: ")
+    (print-error message)
+    (print-error "\n")
+    (exit 70)))
 
 ; Bytes as values. A binary is `nil`, which is nothing, a byte, a bytevector, or a list of
 ; binaries, which follow each other.
@@ -34,15 +34,15 @@
     (cond ((not binary) nil)
           ((integer? binary) (buffer-push! buffer binary))
           ((pair? binary)
-           (do (add-binary! buffer (first binary))
-               (add-binary! buffer (rest binary))))
+           (add-binary! buffer (first binary))
+           (add-binary! buffer (rest binary)))
           (t (buffer-add-bytes! buffer binary)))))
 
 (def binary->bytes
   (fn (binary)
     (let ((all (buffer)))
-      (do (add-binary! all binary)
-          (buffer->bytes all)))))
+      (add-binary! all binary)
+      (buffer->bytes all))))
 
 ; The bytevector, followed by zeros up to `length` bytes.
 (def padded
@@ -64,10 +64,10 @@
                     (shift-left (bytes-get bytes (+ at 3)) 24)))))
 (def patch-32!
   (fn (bytes at n)
-    (do (bytes-set! bytes at (bit-and n 255))
-        (bytes-set! bytes (+ at 1) (bit-and (shift-right n 8) 255))
-        (bytes-set! bytes (+ at 2) (bit-and (shift-right n 16) 255))
-        (bytes-set! bytes (+ at 3) (bit-and (shift-right n 24) 255)))))
+    (bytes-set! bytes at (bit-and n 255))
+    (bytes-set! bytes (+ at 1) (bit-and (shift-right n 8) 255))
+    (bytes-set! bytes (+ at 2) (bit-and (shift-right n 16) 255))
+    (bytes-set! bytes (+ at 3) (bit-and (shift-right n 24) 255))))
 
 ; Labels and data.
 
@@ -300,41 +300,41 @@
 
 (def place!
   (fn (label section offset)
-    (do (if (vector-get label 0) (panic "a label is placed twice"))
-        (vector-set! label 0 section)
-        (vector-set! label 1 offset))))
+    (if (vector-get label 0) (panic "a label is placed twice"))
+    (vector-set! label 0 section)
+    (vector-set! label 1 offset)))
 
 (def lay-out-data!
   (fn (label alignment content data)
     (let ((end (buffer-length data)))
-      (do (buffer-add-bytes! data (bytes (- (align-up end alignment) end)))
-          (place! label 'data (buffer-length data))
-          (buffer-add-bytes! data content)))))
+      (buffer-add-bytes! data (bytes (- (align-up end alignment) end)))
+      (place! label 'data (buffer-length data))
+      (buffer-add-bytes! data content))))
 
 ; Appends an instruction to the code. There are too many to make a binary of each.
 (def emit-32!
   (fn (code word)
-    (do (buffer-push! code (bit-and word 255))
-        (buffer-push! code (bit-and (shift-right word 8) 255))
-        (buffer-push! code (bit-and (shift-right word 16) 255))
-        (buffer-push! code (bit-and (shift-right word 24) 255)))))
+    (buffer-push! code (bit-and word 255))
+    (buffer-push! code (bit-and (shift-right word 8) 255))
+    (buffer-push! code (bit-and (shift-right word 16) 255))
+    (buffer-push! code (bit-and (shift-right word 24) 255))))
 
 ; Lays out a fragment at the end of the code and of the data, and gives the references that it
 ; holds, each with its offset in the code, in front of those in `references`.
 (def lay-out
   (fn (fragment code data references)
     (cond ((not fragment) references)
-          ((integer? fragment) (do (emit-32! code fragment) references))
+          ((integer? fragment) (emit-32! code fragment) references)
           ((not (pair? fragment))
-           (do (place! fragment 'code (buffer-length code))
-               references))
+           (place! fragment 'code (buffer-length code))
+           references)
           ((identical? (first fragment) 'data)
-           (do (lay-out-data! (second fragment) (third fragment) (third (rest fragment)) data)
-               references))
+           (lay-out-data! (second fragment) (third fragment) (third (rest fragment)) data)
+           references)
           ((symbol? (first fragment))
            (let ((offset (buffer-length code)))
-             (do (emit-32! code (third fragment))
-                 (pair (pair offset fragment) references))))
+             (emit-32! code (third fragment))
+             (pair (pair offset fragment) references)))
           (t (lay-out-all fragment code data references)))))
 (def lay-out-all
   (fn (fragments code data references)
@@ -381,17 +381,17 @@
         (let ((offset (first (first references)))
               (kind (second (first references)))
               (target (label-address (third (first references)) code-address data-address)))
-          (do (patch-32! code
-                         offset
-                         (+ (read-32 code offset)
-                            (reference-bits kind (+ code-address offset) target)))
-              (link-references! code (rest references) code-address data-address))))))
+          (patch-32! code
+                     offset
+                     (+ (read-32 code offset)
+                        (reference-bits kind (+ code-address offset) target)))
+          (link-references! code (rest references) code-address data-address)))))
 
 ; The code of the assembly, with its references filled in, for code and data loaded at these
 ; addresses.
 (def link
   (fn (assembly code-address data-address)
     (let ((code (bytes (bytes-length (assembly-code assembly)))))
-      (do (bytes-copy! (assembly-code assembly) code 0 (bytes-length code))
-          (link-references! code (third assembly) code-address data-address)
-          code))))
+      (bytes-copy! (assembly-code assembly) code 0 (bytes-length code))
+      (link-references! code (third assembly) code-address data-address)
+      code)))

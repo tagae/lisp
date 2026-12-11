@@ -109,13 +109,14 @@ check_command_line() {
     # Writes each argument and a line feed after it.
     program echo '
         (def copy (fn (s b i)
-          (if (< i (string-length s))
-              (do (bytes-set! b i (string-byte s i)) (copy s b (+ i 1)))
-              (do (bytes-set! b i 10) b))))
+          (cond ((< i (string-length s))
+                 (bytes-set! b i (string-byte s i))
+                 (copy s b (+ i 1)))
+                (t (bytes-set! b i 10) b))))
         (def echo (fn (all)
-          (if all
-              (do (write 1 (copy (first all) (bytes (+ (string-length (first all)) 1)) 0))
-                  (echo (rest all))))))
+          (cond (all
+                 (write 1 (copy (first all) (bytes (+ (string-length (first all)) 1)) 0))
+                 (echo (rest all))))))
         (echo (arguments))'
     expect 0 '' '' "$work/echo.lisp"
     expect 0 '' '' "$work/echo.lisp" --

@@ -12,10 +12,10 @@
 ; An error in the program being compiled: the same line and exit status that running it would give.
 (def compile-error
   (fn (status message)
-    (do (print-error "error: ")
-        (print-error message)
-        (print-error "\n")
-        (exit status))))
+    (print-error "error: ")
+    (print-error message)
+    (print-error "\n")
+    (exit status)))
 
 (def unbalanced (fn () (compile-error 16 "unbalanced form")))
 
@@ -47,10 +47,9 @@
 (def skip-comment
   (fn (source at)
     (let ((byte (peek source at)))
-      (if (or (not byte) (identical? byte 10))
-          (skip-blanks source at)
-          (do (check-source-byte byte)
-              (skip-comment source (+ at 1)))))))
+      (cond ((or (not byte) (identical? byte 10)) (skip-blanks source at))
+            (t (check-source-byte byte)
+               (skip-comment source (+ at 1)))))))
 
 ; The forms up to `end`, which is the byte `)` or, at top level, the end of the source: `nil`.
 (def read-sequence
@@ -65,9 +64,9 @@
 (def read-quoted
   (fn (source at)
     (let ((next (skip-blanks source at)))
-      (do (if (not (peek source next)) (unbalanced))
-          (let ((read (read-form source next)))
-            (pair (list 'quote (first read)) (rest read)))))))
+      (if (not (peek source next)) (unbalanced))
+      (let ((read (read-form source next)))
+        (pair (list 'quote (first read)) (rest read))))))
 
 (def escape-value
   (fn (byte)
@@ -79,9 +78,9 @@
 (def string-source-byte
   (fn (source at)
     (let ((byte (peek source at)))
-      (do (if (not byte) (compile-error 13 "unterminated string"))
-          (check-source-byte byte)
-          byte))))
+      (if (not byte) (compile-error 13 "unterminated string"))
+      (check-source-byte byte)
+      byte)))
 
 ; The rest of a string, whose bytes so far are in `text`.
 (def read-string
@@ -89,10 +88,10 @@
     (let ((byte (string-source-byte source at)))
       (cond ((identical? byte 34) (pair (buffer->string text) (+ at 1)))
             ((identical? byte 92)
-             (do (buffer-push! text (escape-value (string-source-byte source (+ at 1))))
-                 (read-string source (+ at 2) text)))
-            (t (do (buffer-push! text byte)
-                   (read-string source (+ at 1) text)))))))
+             (buffer-push! text (escape-value (string-source-byte source (+ at 1))))
+             (read-string source (+ at 2) text))
+            (t (buffer-push! text byte)
+               (read-string source (+ at 1) text))))))
 
 (def digit-byte? (fn (byte) (and (>= byte 48) (<= byte 57))))
 
@@ -108,10 +107,10 @@
 (def scan-word
   (fn (source at word)
     (let ((byte (peek source at)))
-      (if (and byte (symbol-byte? byte))
-          (do (buffer-push! word byte)
-              (scan-word source (+ at 1) word))
-          (pair (buffer->string word) at)))))
+      (cond ((and byte (symbol-byte? byte))
+             (buffer-push! word byte)
+             (scan-word source (+ at 1) word))
+            (t (pair (buffer->string word) at))))))
 
 (def sign-byte? (fn (byte) (or (identical? byte 43) (identical? byte 45))))
 
@@ -138,13 +137,13 @@
   (fn (word at base total)
     (if (< at (string-length word))
         (let ((digit (digit-value (string-byte word at))))
-          (do (if (or (not digit) (>= digit base)) (compile-error 14 "bad integer"))
-              (parse-digits word
-                            (+ at 1)
-                            base
-                            (and total
-                                 (not (< total (quotient (+ smallest-fixnum digit) base)))
-                                 (- (* total base) digit)))))
+          (if (or (not digit) (>= digit base)) (compile-error 14 "bad integer"))
+          (parse-digits word
+                        (+ at 1)
+                        base
+                        (and total
+                             (not (< total (quotient (+ smallest-fixnum digit) base)))
+                             (- (* total base) digit))))
         total)))
 
 (def hexadecimal-at?
@@ -159,12 +158,12 @@
           (negative (identical? (string-byte word 0) 45)))
       (let ((hexadecimal (hexadecimal-at? word start)))
         (let ((at (if hexadecimal (+ start 2) start)))
-          (do (if (identical? at (string-length word)) (compile-error 14 "bad integer"))
-              (let ((total (parse-digits word at (if hexadecimal 16 10) 0)))
-                (do (if (or (not total)
-                            (and (not negative) (identical? total smallest-fixnum)))
-                        (compile-error 15 "integer out of range"))
-                    (if negative total (- 0 total))))))))))
+          (if (identical? at (string-length word)) (compile-error 14 "bad integer"))
+          (let ((total (parse-digits word at (if hexadecimal 16 10) 0)))
+            (if (or (not total)
+                    (and (not negative) (identical? total smallest-fixnum)))
+                (compile-error 15 "integer out of range"))
+            (if negative total (- 0 total))))))))
 
 (def read-word
   (fn (source at)

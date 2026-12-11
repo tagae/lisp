@@ -4,7 +4,9 @@ Recursion
 Lisp-0 has no `for` or `while`. To repeat something, a function calls itself.
 
 `(if test then else)` chooses what to do. The test `(< 0 n)` asks whether 0 is less than `n`. The
-only false value is `nil`, and you can leave out the `else` part, which is then `nil`.
+only false value is `nil`, and you can leave out the `else` part, which is then `nil`. To do several
+things when the test holds, use `cond`, as `count-down` does: it runs the body of the first clause
+`(test body ...)` whose test is not `nil`.
 
 Variables never change. What a loop would update, such as a running total, is passed to the next
 call as an argument.
@@ -12,15 +14,15 @@ call as an argument.
 ```lisp
 (def print-number
   (fn (n)
-    (do (print (integer->string n))
-        (print "\n"))))
+    (print (integer->string n))
+    (print "\n")))
 
 ; Prints the numbers from `n` down to 1.
 (def count-down
   (fn (n)
-    (if (< 0 n)
-        (do (print-number n)
-            (count-down (- n 1))))))
+    (cond ((< 0 n)
+           (print-number n)
+           (count-down (- n 1))))))
 
 ; Adds the numbers from 1 to `n` to `total`.
 (def sum-to

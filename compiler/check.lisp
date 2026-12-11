@@ -5,7 +5,7 @@
 ; The names of the special forms and of the compile-only primitives, `set!`, `t` and `nil` are
 ; reserved. A `def` is a top-level form and nothing else.
 
-(def special-forms '(quote if fn def do let cond and or))
+(def special-forms '(quote if fn def let cond and or))
 
 ; The primitives that the code generator emits inline, each with its number of operands.
 (def inline-primitives
@@ -64,27 +64,27 @@
 
 (def check-all
   (fn (expressions)
-    (if expressions
-        (do (check-expression (first expressions))
-            (check-all (rest expressions))))))
+    (cond (expressions
+           (check-expression (first expressions))
+           (check-all (rest expressions))))))
 
 (def check-parameters
   (fn (parameters seen)
-    (if parameters
-        (do (check-name (first parameters))
-            (if (member? (first parameters) seen) (malformed))
-            (check-parameters (rest parameters) (pair (first parameters) seen))))))
+    (cond (parameters
+           (check-name (first parameters))
+           (if (member? (first parameters) seen) (malformed))
+           (check-parameters (rest parameters) (pair (first parameters) seen))))))
 
-; The parameters are a list of names, or a name, which takes all the arguments as a list.
+; The parameters are a list of names, or a name, which takes all the arguments as a list. The body
+; is one expression or more.
 (def check-function
   (fn (operands)
     (let ((parameters (first operands)))
-      (do (check-count operands 2 2)
-          (if (symbol? parameters)
-              (check-name parameters)
-              (do (check-list parameters)
-                  (check-parameters parameters nil)))
-          (check-expression (second operands))))))
+      (check-count operands 2 nil)
+      (cond ((symbol? parameters) (check-name parameters))
+            (t (check-list parameters)
+               (check-parameters parameters nil)))
+      (check-all (rest operands)))))
 
 ; The bindings and their values, in the order of the source. `names` are those of the bindings
 ; before them.
@@ -92,36 +92,36 @@
   (fn (bindings names)
     (if bindings
         (let ((binding (first bindings)))
-          (do (check-list binding)
-              (check-count binding 2 2)
-              (check-name (first binding))
-              (if (member? (first binding) names) (malformed))
-              (check-expression (second binding))
-              (check-bindings (rest bindings) (pair (first binding) names)))))))
+          (check-list binding)
+          (check-count binding 2 2)
+          (check-name (first binding))
+          (if (member? (first binding) names) (malformed))
+          (check-expression (second binding))
+          (check-bindings (rest bindings) (pair (first binding) names))))))
 
 (def check-let
   (fn (operands)
-    (do (check-count operands 2 2)
-        (check-list (first operands))
-        (check-bindings (first operands) nil)
-        (check-expression (second operands)))))
+    (check-count operands 2 nil)
+    (check-list (first operands))
+    (check-bindings (first operands) nil)
+    (check-all (rest operands))))
 
-; A clause is a test and an expression.
+; A clause is a test and one expression or more.
 (def check-clauses
   (fn (clauses)
-    (if clauses
-        (do (check-list (first clauses))
-            (check-count (first clauses) 2 2)
-            (check-all (first clauses))
-            (check-clauses (rest clauses))))))
+    (cond (clauses
+           (check-list (first clauses))
+           (check-count (first clauses) 2 nil)
+           (check-all (first clauses))
+           (check-clauses (rest clauses))))))
 
 (def check-call
   (fn (form)
     (let ((entry (entry-of (first form) compile-only-primitives)))
-      (if entry
-          (do (check-count (rest form) (second entry) (second entry))
-              (check-all (rest form)))
-          (check-all form)))))
+      (cond (entry
+             (check-count (rest form) (second entry) (second entry))
+             (check-all (rest form)))
+            (t (check-all form))))))
 
 (def check-form
   (fn (form)
@@ -129,12 +129,11 @@
           (operands (rest form)))
       (cond ((identical? head 'quote) (check-count operands 1 1))
             ((identical? head 'if)
-             (do (check-count operands 2 3)
-                 (check-all operands)))
+             (check-count operands 2 3)
+             (check-all operands))
             ((identical? head 'fn) (check-function operands))
             ((identical? head 'def) (malformed))
-            ((or (identical? head 'do) (identical? head 'and) (identical? head 'or))
-             (check-all operands))
+            ((or (identical? head 'and) (identical? head 'or)) (check-all operands))
             ((identical? head 'let) (check-let operands))
             ((identical? head 'cond) (check-clauses operands))
             (t (check-call form))))))
@@ -148,21 +147,21 @@
 ; this one in front.
 (def check-definition
   (fn (operands defined)
-    (do (check-count operands 2 2)
-        (check-name (first operands))
-        (if (member? (first operands) defined)
-            (compile-error 19 "already defined"))
-        (check-expression (second operands))
-        (pair (first operands) defined))))
+    (check-count operands 2 2)
+    (check-name (first operands))
+    (if (member? (first operands) defined)
+        (compile-error 19 "already defined"))
+    (check-expression (second operands))
+    (pair (first operands) defined)))
 
 (def check-top-level
   (fn (forms defined)
     (if forms
         (let ((form (first forms)))
-          (if (and (pair? form) (identical? (first form) 'def))
-              (check-top-level (rest forms) (check-definition (rest form) defined))
-              (do (check-expression form)
-                  (check-top-level (rest forms) defined)))))))
+          (cond ((and (pair? form) (identical? (first form) 'def))
+                 (check-top-level (rest forms) (check-definition (rest form) defined)))
+                (t (check-expression form)
+                   (check-top-level (rest forms) defined)))))))
 
 ; Fails at the first thing wrong in the forms of a program, in their order.
 (def check-program

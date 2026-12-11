@@ -9,9 +9,9 @@
 (def string-append
   (fn (a b)
     (let ((joined (bytes (+ (string-length a) (string-length b)))))
-      (do (string-copy! a joined 0)
-          (string-copy! b joined (string-length a))
-          (bytes->string joined (bytes-length joined))))))
+      (string-copy! a joined 0)
+      (string-copy! b joined (string-length a))
+      (bytes->string joined (bytes-length joined)))))
 
 ; The digits of a number that is 0 or less, before `digits`. Going down from 0 rather than up covers
 ; the smallest fixnum, which has no positive counterpart.
@@ -23,13 +23,13 @@
 
 (def push-all!
   (fn (buffer list)
-    (if list
-        (do (buffer-push! buffer (first list))
-            (push-all! buffer (rest list))))))
+    (cond (list
+           (buffer-push! buffer (first list))
+           (push-all! buffer (rest list))))))
 
 (def integer->string
   (fn (number)
     (let ((text (buffer)))
-      (do (if (< number 0) (buffer-push! text 45))
-          (push-all! text (decimal-digits (if (< number 0) number (- 0 number)) nil))
-          (buffer->string text)))))
+      (if (< number 0) (buffer-push! text 45))
+      (push-all! text (decimal-digits (if (< number 0) number (- 0 number)) nil))
+      (buffer->string text))))

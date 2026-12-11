@@ -5,10 +5,10 @@
 
 (def fill
   (fn (buffer i)
-    (if (< i (bytes-length buffer))
-        (do (bytes-set! buffer i (remainder i 256))
-            (fill buffer (+ i 1)))
-        buffer)))
+    (cond ((< i (bytes-length buffer))
+           (bytes-set! buffer i (remainder i 256))
+           (fill buffer (+ i 1)))
+          (t buffer))))
 (def filled
   (fn (buffer i)
     (or (identical? i (bytes-length buffer))

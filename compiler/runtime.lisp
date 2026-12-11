@@ -13,8 +13,8 @@
 (def runtime-fail
   (fn (status message)
     (let ((text (string->bytes message)))
-      (do (syscall runtime-write-call 2 (runtime-bytes-address text) (bytes-length text) 0 0 0)
-          (exit status)))))
+      (syscall runtime-write-call 2 (runtime-bytes-address text) (bytes-length text) 0 0 0)
+      (exit status))))
 
 (def runtime-cannot-read (fn () (runtime-fail 40 "error: cannot read file\n")))
 (def runtime-cannot-write (fn () (runtime-fail 41 "error: cannot write file\n")))
@@ -29,8 +29,8 @@
   (fn (name)
     (let ((copy (bytes->string (string->bytes name) (string-length name))))
       (let ((new (make-symbol copy)))
-        (do (table-set! runtime-symbols copy new)
-            new)))))
+        (table-set! runtime-symbols copy new)
+        new))))
 
 (def symbol
   (fn (name)
@@ -43,8 +43,8 @@
 
 (def exit
   (fn (status)
-    (do (if (or (< status 0) (< 255 status)) (runtime-out-of-range))
-        (syscall runtime-exit-call status 0 0 0 0 0))))
+    (if (or (< status 0) (< 255 status)) (runtime-out-of-range))
+    (syscall runtime-exit-call status 0 0 0 0 0)))
 
 ; Writes `length` bytes from the address on, in as many calls as it takes. Gives `nil` when it fails
 ; and `t` when it has written them all.
@@ -58,9 +58,9 @@
 
 (def write
   (fn (stream data)
-    (do (if (or (< stream 1) (< 2 stream)) (runtime-out-of-range))
-        (if (not (runtime-write-all stream (runtime-bytes-address data) (bytes-length data)))
-            (runtime-fail 42 "error: write failed\n")))))
+    (if (or (< stream 1) (< 2 stream)) (runtime-out-of-range))
+    (if (not (runtime-write-all stream (runtime-bytes-address data) (bytes-length data)))
+        (runtime-fail 42 "error: write failed\n"))))
 
 ; Files.
 
@@ -75,8 +75,8 @@
   (fn (name)
     (if (not (runtime-holds-nul? name 0))
         (let ((path (bytes (+ (string-length name) 1))))
-          (do (string-copy! name path 0)
-              path)))))
+          (string-copy! name path 0)
+          path))))
 
 (def runtime-read-from
   (fn (descriptor data chunk)
@@ -84,27 +84,27 @@
                           (bytes-length chunk) 0 0 0)))
       (cond ((< count 0) (runtime-cannot-read))
             ((identical? count 0)
-             (do (syscall runtime-close-call descriptor 0 0 0 0 0)
-                 (buffer->bytes data)))
-            (t (do (buffer-add-prefix! data chunk count)
-                   (runtime-read-from descriptor data chunk)))))))
+             (syscall runtime-close-call descriptor 0 0 0 0 0)
+             (buffer->bytes data))
+            (t (buffer-add-prefix! data chunk count)
+               (runtime-read-from descriptor data chunk))))))
 
 (def read-file
   (fn (name)
     (let ((path (runtime-path name)))
-      (do (if (not path) (runtime-cannot-read))
-          (let ((descriptor (runtime-open (runtime-bytes-address path) 0 0)))
-            (do (if (< descriptor 0) (runtime-cannot-read))
-                (runtime-read-from descriptor (buffer) (bytes 65536))))))))
+      (if (not path) (runtime-cannot-read))
+      (let ((descriptor (runtime-open (runtime-bytes-address path) 0 0)))
+        (if (< descriptor 0) (runtime-cannot-read))
+        (runtime-read-from descriptor (buffer) (bytes 65536))))))
 
 ; The file is created with mode 0755, so that an executable can be run.
 (def runtime-write-to
   (fn (descriptor data)
-    (do (if (< descriptor 0) (runtime-cannot-write))
-        (if (not (runtime-write-all descriptor (runtime-bytes-address data) (bytes-length data)))
-            (runtime-cannot-write))
-        (if (< (syscall runtime-close-call descriptor 0 0 0 0 0) 0)
-            (runtime-cannot-write)))))
+    (if (< descriptor 0) (runtime-cannot-write))
+    (if (not (runtime-write-all descriptor (runtime-bytes-address data) (bytes-length data)))
+        (runtime-cannot-write))
+    (if (< (syscall runtime-close-call descriptor 0 0 0 0 0) 0)
+        (runtime-cannot-write))))
 
 ; Both operands are checked before the file is touched.
 (def write-file
@@ -112,10 +112,10 @@
     (let ((name-length (string-length name))
           (data-length (bytes-length data))
           (path (runtime-path name)))
-      (do (if (not path) (runtime-cannot-write))
-          (runtime-write-to
-            (runtime-open (runtime-bytes-address path) runtime-write-flags 493)
-            data)))))
+      (if (not path) (runtime-cannot-write))
+      (runtime-write-to
+        (runtime-open (runtime-bytes-address path) runtime-write-flags 493)
+        data))))
 
 ; Arguments, those after `--` on the command line.
 
@@ -133,9 +133,9 @@
   (fn (address text i)
     (if (< i (bytes-length text))
         (let ((byte (load-byte (+ address i))))
-          (do (if (< 127 byte) (runtime-fail 10 "error: non-ASCII byte\n"))
-              (bytes-set! text i byte)
-              (runtime-copy-argument address text (+ i 1))))
+          (if (< 127 byte) (runtime-fail 10 "error: non-ASCII byte\n"))
+          (bytes-set! text i byte)
+          (runtime-copy-argument address text (+ i 1)))
         (bytes->string text (bytes-length text)))))
 
 (def runtime-argument-string

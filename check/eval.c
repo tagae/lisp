@@ -145,9 +145,6 @@ static void check_conditionals(void) {
     CHECK_EVAL("(or nil)", "()");
     CHECK_EVAL("(or nil 2 (undefined))", "2");
     CHECK_EVAL("(or nil nil 3)", "3");
-
-    CHECK_EVAL("(do)", "()");
-    CHECK_EVAL("(do 1 2)", "2");
 }
 
 static void check_variables(void) {
@@ -161,14 +158,14 @@ static void check_variables(void) {
     CHECK_EVAL("(def y 'global) (let ((y 'local) (z y)) z)", "global");
     CHECK_EVAL("(def f (fn (y) (let ((y 'inner) (z y)) (pair y z)))) (f 'outer)",
                "(inner . outer)");
-    CHECK_EVAL("(let ((a 1)) (do (let ((a 2)) a) a))", "1");
+    CHECK_EVAL("(let ((a 1)) (let ((a 2)) a) a)", "1");
     CHECK_EVAL("(let ((x 'local)) x)", "local");
     CHECK_EVAL("(let ((pair first)) (pair '(9)))", "9");
 }
 
 static void check_functions(void) {
     CHECK_EVAL("((fn () 1))", "1");
-    CHECK_EVAL("((fn (a b) (do b a)) 1 2)", "1");
+    CHECK_EVAL("((fn (a b) b a) 1 2)", "1");
     CHECK_EVAL("((fn (f) (f 1 2)) pair)", "(1 . 2)");
     CHECK_EVAL("(def apply1 (fn (f x) (f x))) (apply1 (fn (a) (pair a a)) 1)", "(1 . 1)");
     CHECK_EVAL("(def make (fn (a) (fn (b) (pair a b))))"
@@ -185,7 +182,7 @@ static void check_functions(void) {
                "  (pair a (pair b d))))) (f 'x)",
                "(x c . x)");
     /* What a `let` that is not in tail position bound is gone after it. */
-    CHECK_EVAL("(def f (fn (a) (do (let ((a 2)) a) a))) (f 1)", "1");
+    CHECK_EVAL("(def f (fn (a) (let ((a 2)) a) a)) (f 1)", "1");
     /* A name in place of the parameters takes all the arguments, as a list. */
     CHECK_EVAL("((fn all all))", "()");
     CHECK_EVAL("((fn all all) 1 (pair 2 3) 4)", "(1 (2 . 3) 4)");
@@ -193,10 +190,27 @@ static void check_functions(void) {
     CHECK_EVAL("(def f (fn all (if (first all) (f nil 'b) (rest all)))) (f 'a)", "(b)");
 }
 
+static void check_bodies(void) {
+    /* The value of a body is that of its last expression. */
+    CHECK_EVAL("((fn () 1 2))", "2");
+    CHECK_EVAL("(let () 1 2)", "2");
+    CHECK_EVAL("(let ((a 1)) a 2)", "2");
+    CHECK_EVAL("(cond (t 1 2))", "2");
+    CHECK_EVAL("(cond (nil 1 2) (3 4 5))", "5");
+    /* All of them see the parameters and the bindings. */
+    CHECK_EVAL("((fn (a) a (pair a a)) 1)", "(1 . 1)");
+    CHECK_EVAL("(let ((a 1)) a (pair a a))", "(1 . 1)");
+    /* A function that takes all its arguments has a body as well. */
+    CHECK_EVAL("((fn all 1 all) 2 3)", "(2 3)");
+}
+
 static void check_order(void) {
     CHECK_EVAL("(def notes nil)", "()");
-    CHECK_EVAL("((do (note 'f) pair) (note 1) (note 2)) notes", "(2 1 f)");
-    CHECK_EVAL("(forget-notes) (do (note 1) (note 2)) notes", "(2 1)");
+    CHECK_EVAL("((let () (note 'f) pair) (note 1) (note 2)) notes", "(2 1 f)");
+    CHECK_EVAL("(forget-notes) ((fn () (note 1) (note 2))) notes", "(2 1)");
+    CHECK_EVAL("(forget-notes) (let () (note 1) (note 2)) notes", "(2 1)");
+    CHECK_EVAL("(forget-notes) (let ((a (note 1))) (note 2) (note 3)) notes", "(3 2 1)");
+    CHECK_EVAL("(forget-notes) (cond ((note nil) 0) (t (note 1) (note 2))) notes", "(2 1 ())");
     CHECK_EVAL("(forget-notes) (let ((a (note 1)) (b (note 2))) (note 3)) notes", "(3 2 1)");
     CHECK_EVAL("(forget-notes) (and (note 1) (note nil) (note 3)) notes", "(() 1)");
     CHECK_EVAL("(forget-notes) (or (note nil) (note 2) (note 3)) notes", "(2 ())");
@@ -210,8 +224,9 @@ static void check_tail_calls(void) {
     run("(def by-if (fn (n) (if (zero? n) 'done (by-if (down n)))))"
         "(def by-else (fn (n) (if n (if (zero? n) 'done (by-else (down n))))))"
         "(def by-cond (fn (n) (cond ((zero? n) 'done) (t (by-cond (down n))))))"
-        "(def by-do (fn (n) (do (if (zero? n) 'done (by-do (down n))))))"
-        "(def by-let (fn (n) (let ((m n)) (if (zero? m) 'done (by-let (down m))))))"
+        "(def by-body (fn (n) n (if (zero? n) 'done (by-body (down n)))))"
+        "(def by-clause (fn (n) (cond (t n (if (zero? n) 'done (by-clause (down n)))))))"
+        "(def by-let (fn (n) (let ((m n)) m (if (zero? m) 'done (by-let (down m))))))"
         "(def by-and (fn (n) (if (zero? n) 'done (and t (by-and (down n))))))"
         "(def by-or (fn (n) (if (zero? n) 'done (or nil (by-or (down n))))))"
         "(def even (fn (n) (if (zero? n) 'even (odd (down n)))))"
@@ -221,7 +236,8 @@ static void check_tail_calls(void) {
     CHECK_EVAL("(by-if 1000000)", "done");
     CHECK_EVAL("(by-else 100000)", "done");
     CHECK_EVAL("(by-cond 100000)", "done");
-    CHECK_EVAL("(by-do 100000)", "done");
+    CHECK_EVAL("(by-body 100000)", "done");
+    CHECK_EVAL("(by-clause 100000)", "done");
     CHECK_EVAL("(by-let 1000000)", "done");
     CHECK_EVAL("(by-and 100000)", "done");
     CHECK_EVAL("(by-or 100000)", "done");
@@ -241,7 +257,7 @@ static void check_tail_calls(void) {
                "(def some (collect 3 nil))"
                "(pair ((first some)) (pair ((first (rest some))) ((first (rest (rest some))))))",
                "(1 2 . 3)");
-    CHECK_EVAL("(def spin (fn (n) (if (zero? n) 'done (do (fn () n) (spin (down n))))))"
+    CHECK_EVAL("(def spin (fn (n) (fn () n) (if (zero? n) 'done (spin (down n)))))"
                "(spin 100000)",
                "done");
     /* A tail call from a function that can capture to one that cannot, and back. */
@@ -253,7 +269,7 @@ static void check_tail_calls(void) {
 
 static void check_depth(void) {
     /* Recursion that is not in tail position, close to the limit. */
-    CHECK_EVAL("(def count (fn (n) (if (zero? n) 'done (do (count (down n))))))"
+    CHECK_EVAL("(def count (fn (n) (if (zero? n) 'done (let () (count (down n)) 'done))))"
                "(def dig (fn (n) (if (zero? n) 'done (let ((x (dig (down n)))) x))))"
                "(pair (count 7000) (dig 7000))",
                "(done . done)");
@@ -272,6 +288,7 @@ int main(int argc, char **argv) {
     check_conditionals();
     check_variables();
     check_functions();
+    check_bodies();
     check_order();
     check_tail_calls();
     check_depth();

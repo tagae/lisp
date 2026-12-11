@@ -252,5 +252,5 @@
 
 (def begin-program!
   (fn (target forms)
-    (do (vector-set! target-system 0 target)
-        (define-slots! forms))))
+    (vector-set! target-system 0 target)
+    (define-slots! forms)))
