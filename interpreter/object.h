@@ -36,13 +36,7 @@ enum tag { TAG_FIXNUM = 0, TAG_PAIR = 1, TAG_NIL = 2, TAG_OBJECT = 3 };
 /* What a global variable without a definition holds. No program can get hold of it. */
 #define UNBOUND ((value)4)
 
-enum type {
-    TYPE_SYMBOL = 1,
-    TYPE_STRING = 2,
-    TYPE_BYTES = 3,
-    TYPE_VECTOR = 4,
-    TYPE_FUNCTION = 5
-};
+enum type { TYPE_SYMBOL = 1, TYPE_STRING = 2, TYPE_BYTES = 3, TYPE_VECTOR = 4, TYPE_FUNCTION = 5 };
 
 /* The fixnum of a number given in two's complement. Bits beyond the 61 of a fixnum are dropped. */
 value make_fixnum(uint64_t number);

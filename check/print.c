@@ -2,14 +2,14 @@
  * Writes values as text (see print.h).
  */
 
+#include "print.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 
 #include "../interpreter/symbol.h"
-#include "print.h"
 
-static void put(struct text *text, char c)
-{
+static void put(struct text *text, char c) {
     if (text->length + 1 >= sizeof text->data) {
         fprintf(stderr, "check: the text of a value is too long\n");
         exit(2);
@@ -18,15 +18,13 @@ static void put(struct text *text, char c)
     text->data[text->length] = '\0';
 }
 
-static void put_string(struct text *text, const char *string)
-{
+static void put_string(struct text *text, const char *string) {
     for (; *string != '\0'; string++) {
         put(text, *string);
     }
 }
 
-static void put_bytes(struct text *text, value string, int escape)
-{
+static void put_bytes(struct text *text, value string, int escape) {
     uint64_t i;
 
     for (i = 0; i < object_length(string); i++) {
@@ -40,8 +38,7 @@ static void put_bytes(struct text *text, value string, int escape)
     }
 }
 
-static void put_fixnum(struct text *text, value x)
-{
+static void put_fixnum(struct text *text, value x) {
     int negative = (x >> 63) != 0;
     uint64_t magnitude = (negative ? 0 - x : x) / 8;
     char digits[32];
@@ -50,8 +47,7 @@ static void put_fixnum(struct text *text, value x)
     put_string(text, digits);
 }
 
-static void put_value(struct text *text, value x)
-{
+static void put_value(struct text *text, value x) {
     if (x == NIL) {
         put_string(text, "()");
     } else if (is_fixnum(x)) {
@@ -82,8 +78,7 @@ static void put_value(struct text *text, value x)
     }
 }
 
-void print_value(struct text *text, value x)
-{
+void print_value(struct text *text, value x) {
     text->length = 0;
     text->data[0] = '\0';
     put_value(text, x);

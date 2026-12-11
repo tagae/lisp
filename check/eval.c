@@ -11,11 +11,12 @@
  * `check-eval run SOURCE` evaluates it.
  */
 
+#include "../interpreter/eval.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "../interpreter/eval.h"
 #include "../interpreter/heap.h"
 #include "../interpreter/reader.h"
 #include "../interpreter/symbol.h"
@@ -26,52 +27,29 @@ static int failures;
 #define CHECK(condition) check(__LINE__, #condition, (condition))
 #define CHECK_EVAL(source, expected) check_eval(__LINE__, source, expected)
 
-static void check(int line, const char *condition, int holds)
-{
+static void check(int line, const char *condition, int holds) {
     if (!holds) {
         fprintf(stderr, "check/eval.c:%d: %s\n", line, condition);
         failures++;
     }
 }
 
-static value truth_of(int holds)
-{
-    return holds ? intern((const unsigned char *)"t", 1) : NIL;
-}
+static value truth_of(int holds) { return holds ? intern((const unsigned char *)"t", 1) : NIL; }
 
-static value test_pair(const value *x)
-{
-    return make_pair(x[0], x[1]);
-}
+static value test_pair(const value *x) { return make_pair(x[0], x[1]); }
 
-static value test_first(const value *x)
-{
-    return is_pair(x[0]) ? pair_first(x[0]) : NIL;
-}
+static value test_first(const value *x) { return is_pair(x[0]) ? pair_first(x[0]) : NIL; }
 
-static value test_rest(const value *x)
-{
-    return is_pair(x[0]) ? pair_rest(x[0]) : NIL;
-}
+static value test_rest(const value *x) { return is_pair(x[0]) ? pair_rest(x[0]) : NIL; }
 
-static value test_same(const value *x)
-{
-    return truth_of(x[0] == x[1]);
-}
+static value test_same(const value *x) { return truth_of(x[0] == x[1]); }
 
-static value test_zero(const value *x)
-{
-    return truth_of(x[0] == make_fixnum(0));
-}
+static value test_zero(const value *x) { return truth_of(x[0] == make_fixnum(0)); }
 
-static value test_down(const value *x)
-{
-    return x[0] - make_fixnum(1);
-}
+static value test_down(const value *x) { return x[0] - make_fixnum(1); }
 
 /* Writes its argument on a line of its own, and returns it: the cases of order watch it. */
-static value test_emit(const value *x)
-{
+static value test_emit(const value *x) {
     struct text text;
 
     print_value(&text, x[0]);
@@ -81,23 +59,20 @@ static value test_emit(const value *x)
 }
 
 /* The last value that `note` was given comes first. */
-static value test_note(const value *x)
-{
+static value test_note(const value *x) {
     value notes = intern((const unsigned char *)"notes", 5);
 
     symbol_set_global(notes, make_pair(x[0], symbol_global(notes)));
     return x[0];
 }
 
-static value test_forget_notes(const value *x)
-{
+static value test_forget_notes(const value *x) {
     (void)x;
     symbol_set_global(intern((const unsigned char *)"notes", 5), NIL);
     return NIL;
 }
 
-static void set_up(void)
-{
+static void set_up(void) {
     eval_init();
     define_primitive("pair", 2, test_pair);
     define_primitive("first", 1, test_first);
@@ -110,8 +85,7 @@ static void set_up(void)
     define_primitive("forget-notes", 0, test_forget_notes);
 }
 
-static value run(const char *source)
-{
+static value run(const char *source) {
     value forms = read_source((const unsigned char *)source, strlen(source));
     value result = NIL;
 
@@ -121,8 +95,7 @@ static value run(const char *source)
     return result;
 }
 
-static void check_eval(int line, const char *source, const char *expected)
-{
+static void check_eval(int line, const char *source, const char *expected) {
     struct text text;
 
     print_value(&text, run(source));
@@ -132,8 +105,7 @@ static void check_eval(int line, const char *source, const char *expected)
     }
 }
 
-static void check_atoms_and_quote(void)
-{
+static void check_atoms_and_quote(void) {
     CHECK_EVAL("5", "5");
     CHECK_EVAL("-5", "-5");
     CHECK_EVAL("\"s\"", "\"s\"");
@@ -150,8 +122,7 @@ static void check_atoms_and_quote(void)
     CHECK_EVAL("(same? '(1) '(1))", "()");
 }
 
-static void check_conditionals(void)
-{
+static void check_conditionals(void) {
     CHECK_EVAL("(if t 1 2)", "1");
     CHECK_EVAL("(if nil 1 2)", "2");
     CHECK_EVAL("(if 0 1 2)", "1");
@@ -179,8 +150,7 @@ static void check_conditionals(void)
     CHECK_EVAL("(do 1 2)", "2");
 }
 
-static void check_variables(void)
-{
+static void check_variables(void) {
     CHECK_EVAL("(def x 1)", "()");
     CHECK_EVAL("x", "1");
     /* A function can refer to a global that is defined later. */
@@ -196,8 +166,7 @@ static void check_variables(void)
     CHECK_EVAL("(let ((pair first)) (pair '(9)))", "9");
 }
 
-static void check_functions(void)
-{
+static void check_functions(void) {
     CHECK_EVAL("((fn () 1))", "1");
     CHECK_EVAL("((fn (a b) (do b a)) 1 2)", "1");
     CHECK_EVAL("((fn (f) (f 1 2)) pair)", "(1 . 2)");
@@ -224,21 +193,18 @@ static void check_functions(void)
     CHECK_EVAL("(def f (fn all (if (first all) (f nil 'b) (rest all)))) (f 'a)", "(b)");
 }
 
-static void check_order(void)
-{
+static void check_order(void) {
     CHECK_EVAL("(def notes nil)", "()");
     CHECK_EVAL("((do (note 'f) pair) (note 1) (note 2)) notes", "(2 1 f)");
     CHECK_EVAL("(forget-notes) (do (note 1) (note 2)) notes", "(2 1)");
     CHECK_EVAL("(forget-notes) (let ((a (note 1)) (b (note 2))) (note 3)) notes", "(3 2 1)");
     CHECK_EVAL("(forget-notes) (and (note 1) (note nil) (note 3)) notes", "(() 1)");
     CHECK_EVAL("(forget-notes) (or (note nil) (note 2) (note 3)) notes", "(2 ())");
-    CHECK_EVAL("(forget-notes) (cond ((note nil) (note 1)) ((note 2) (note 3))) notes",
-               "(3 2 ())");
+    CHECK_EVAL("(forget-notes) (cond ((note nil) (note 1)) ((note 2) (note 3))) notes", "(3 2 ())");
 }
 
 /* Loops far longer than the depth allows, through every tail position. */
-static void check_tail_calls(void)
-{
+static void check_tail_calls(void) {
     uint64_t used;
 
     run("(def by-if (fn (n) (if (zero? n) 'done (by-if (down n)))))"
@@ -285,8 +251,7 @@ static void check_tail_calls(void)
                "done");
 }
 
-static void check_depth(void)
-{
+static void check_depth(void) {
     /* Recursion that is not in tail position, close to the limit. */
     CHECK_EVAL("(def count (fn (n) (if (zero? n) 'done (do (count (down n))))))"
                "(def dig (fn (n) (if (zero? n) 'done (let ((x (dig (down n)))) x))))"
@@ -294,8 +259,7 @@ static void check_depth(void)
                "(done . done)");
 }
 
-int main(int argc, char **argv)
-{
+int main(int argc, char **argv) {
     set_up();
     if (argc == 3 && strcmp(argv[1], "run") == 0) {
         run(argv[2]);

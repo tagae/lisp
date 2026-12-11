@@ -4,9 +4,9 @@
  * line `error: <message>` to stderr and exits: there is no recovery.
  *
  * Statuses below 30 are errors in the source itself, the others happen at run time. Those that the
- * compiler checks for and the interpreter does not are missing: 11, 12, 14 and 15 (a byte, an escape
- * or an integer that Lisp-0 does not allow), 18 (a reserved name used as a variable) and 19 (a
- * second definition). 10, a byte above 127, remains for the arguments of a program.
+ * compiler checks for and the interpreter does not are missing: 11, 12, 14 and 15 (a byte, an
+ * escape or an integer that Lisp-0 does not allow), 18 (a reserved name used as a variable) and 19
+ * (a second definition). 10, a byte above 127, remains for the arguments of a program.
  */
 
 #ifndef ERROR_H

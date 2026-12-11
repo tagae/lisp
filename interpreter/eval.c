@@ -11,10 +11,11 @@
  * Strict C99, standard library only, no compiler extensions.
  */
 
+#include "eval.h"
+
 #include <string.h>
 
 #include "error.h"
-#include "eval.h"
 #include "heap.h"
 #include "symbol.h"
 
@@ -67,15 +68,14 @@ static int depth;
 struct step {
     value x; /* The expression to go on with or, once done, its value. */
     value environment;
-    int capturing; /* Whether new bindings go on the heap. */
+    int capturing;     /* Whether new bindings go on the heap. */
     size_t frame_base; /* The top of the frame stack when this level started. */
     int done;
 };
 
 static value eval(value x, value environment, int capturing);
 
-static value *binding_at(value environment)
-{
+static value *binding_at(value environment) {
     if ((environment & TAG_MASK) == ON_STACK) {
         return &frames[environment >> 3];
     }
@@ -83,8 +83,7 @@ static value *binding_at(value environment)
 }
 
 /* The environment with one binding more. */
-static value bind(value environment, value name, value x, int capturing)
-{
+static value bind(value environment, value name, value x, int capturing) {
     value extended;
     value *binding;
 
@@ -104,8 +103,7 @@ static value bind(value environment, value name, value x, int capturing)
     return extended;
 }
 
-static value evaluate_atom(value x, value environment)
-{
+static value evaluate_atom(value x, value environment) {
     value global;
 
     if (!has_type(x, TYPE_SYMBOL)) {
@@ -126,15 +124,13 @@ static value evaluate_atom(value x, value environment)
     return global;
 }
 
-static void finish(struct step *step, value result)
-{
+static void finish(struct step *step, value result) {
     step->x = result;
     step->done = 1;
 }
 
 /* Evaluates all the expressions of a `do` but the last, which is left to the loop. */
-static void enter_do(struct step *step, value expressions)
-{
+static void enter_do(struct step *step, value expressions) {
     if (expressions == NIL) {
         finish(step, NIL);
         return;
@@ -146,8 +142,7 @@ static void enter_do(struct step *step, value expressions)
 }
 
 /* Fails unless `x` is a list of at least `least` and at most `most` elements. */
-static void check_parts(value x, unsigned least, unsigned most)
-{
+static void check_parts(value x, unsigned least, unsigned most) {
     unsigned count = 0;
 
     for (; is_pair(x) && count <= most; x = pair_rest(x)) {
@@ -158,28 +153,22 @@ static void check_parts(value x, unsigned least, unsigned most)
     }
 }
 
-static void check_list(value x)
-{
+static void check_list(value x) {
     if (x != NIL && !is_pair(x)) {
         fail(ERROR_MALFORMED_FORM);
     }
 }
 
-static void check_name(value x)
-{
+static void check_name(value x) {
     if (!has_type(x, TYPE_SYMBOL)) {
         fail(ERROR_MALFORMED_FORM);
     }
 }
 
-static value second(value list)
-{
-    return pair_first(pair_rest(list));
-}
+static value second(value list) { return pair_first(pair_rest(list)); }
 
 /* Whether evaluating the expression can make a closure: whether a `fn` form is anywhere in it. */
-static int has_fn(value x)
-{
+static int has_fn(value x) {
     if (!is_pair(x) || pair_first(x) == specials[QUOTE]) {
         return 0;
     }
@@ -194,8 +183,7 @@ static int has_fn(value x)
     return 0;
 }
 
-static value make_closure(value operands, value environment)
-{
+static value make_closure(value operands, value environment) {
     value closure;
     value parameters;
     value body;
@@ -220,8 +208,7 @@ static value make_closure(value operands, value environment)
     return closure;
 }
 
-static void define(struct step *step, value operands)
-{
+static void define(struct step *step, value operands) {
     value name;
 
     check_parts(operands, 2, 2);
@@ -231,8 +218,7 @@ static void define(struct step *step, value operands)
     finish(step, NIL);
 }
 
-static void enter_if(struct step *step, value operands)
-{
+static void enter_if(struct step *step, value operands) {
     value branches;
 
     check_parts(operands, 2, 3);
@@ -245,8 +231,7 @@ static void enter_if(struct step *step, value operands)
     }
 }
 
-static void enter_let(struct step *step, value operands)
-{
+static void enter_let(struct step *step, value operands) {
     value bindings;
     value extended = step->environment;
 
@@ -267,8 +252,7 @@ static void enter_let(struct step *step, value operands)
     step->x = second(operands);
 }
 
-static void enter_cond(struct step *step, value clauses)
-{
+static void enter_cond(struct step *step, value clauses) {
     for (; clauses != NIL; clauses = pair_rest(clauses)) {
         value clause = pair_first(clauses);
 
@@ -282,8 +266,7 @@ static void enter_cond(struct step *step, value clauses)
 }
 
 /* `and` stops at the first false operand, `or` at the first true one. */
-static void enter_and_or(struct step *step, value operands, int is_and)
-{
+static void enter_and_or(struct step *step, value operands, int is_and) {
     if (operands == NIL) {
         finish(step, is_and ? truth : NIL);
         return;
@@ -299,8 +282,7 @@ static void enter_and_or(struct step *step, value operands, int is_and)
     step->x = pair_first(operands);
 }
 
-static void apply_primitive(struct step *step, value function, size_t base)
-{
+static void apply_primitive(struct step *step, value function, size_t base) {
     const struct primitive *primitive = &primitives[object_words(function)[PRIMITIVE_INDEX]];
     value result;
 
@@ -312,8 +294,7 @@ static void apply_primitive(struct step *step, value function, size_t base)
     finish(step, result);
 }
 
-static void apply_closure(struct step *step, value closure, size_t base)
-{
+static void apply_closure(struct step *step, value closure, size_t base) {
     const value *words = object_words(closure);
     value parameters = words[PARAMETERS];
     value environment = words[ENVIRONMENT];
@@ -346,8 +327,7 @@ static void apply_closure(struct step *step, value closure, size_t base)
     step->x = words[BODY];
 }
 
-static void enter_call(struct step *step)
-{
+static void enter_call(struct step *step) {
     value function = eval(pair_first(step->x), step->environment, step->capturing);
     value operands;
     size_t base = argument_count;
@@ -370,8 +350,7 @@ static void enter_call(struct step *step)
     }
 }
 
-static enum form form_of(value head)
-{
+static enum form form_of(value head) {
     int i = 0;
 
     while (i < CALL && specials[i] != head) {
@@ -381,8 +360,7 @@ static enum form form_of(value head)
 }
 
 /* One turn of the loop, for a list. */
-static void enter_list(struct step *step)
-{
+static void enter_list(struct step *step) {
     value operands = pair_rest(step->x);
 
     switch (form_of(pair_first(step->x))) {
@@ -420,8 +398,7 @@ static void enter_list(struct step *step)
     }
 }
 
-static value eval(value x, value environment, int capturing)
-{
+static value eval(value x, value environment, int capturing) {
     struct step step;
 
     if (!is_pair(x)) {
@@ -448,13 +425,11 @@ static value eval(value x, value environment, int capturing)
     return step.x;
 }
 
-static value symbol_of(const char *name)
-{
+static value symbol_of(const char *name) {
     return intern((const unsigned char *)name, strlen(name));
 }
 
-void eval_init(void)
-{
+void eval_init(void) {
     int i;
 
     for (i = 0; i < CALL; i++) {
@@ -464,8 +439,7 @@ void eval_init(void)
     symbol_set_global(truth, truth);
 }
 
-void define_primitive(const char *name, unsigned arity, primitive_function *function)
-{
+void define_primitive(const char *name, unsigned arity, primitive_function *function) {
     value primitive = make_object(TYPE_FUNCTION, 0, PRIMITIVE_WORDS);
 
     /* The primitives are a fixed set, which the table is sized for. */
@@ -476,8 +450,7 @@ void define_primitive(const char *name, unsigned arity, primitive_function *func
     symbol_set_global(symbol_of(name), primitive);
 }
 
-value evaluate(value form)
-{
+value evaluate(value form) {
     /* What is bound at top level is on the heap: a `fn` in the form may capture it. */
     return eval(form, NIL, 1);
 }

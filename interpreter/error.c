@@ -4,13 +4,12 @@
  * Strict C99, standard library only, no compiler extensions.
  */
 
+#include "error.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "error.h"
-
-static const char *message(enum error error)
-{
+static const char *message(enum error error) {
     switch (error) {
     case ERROR_NON_ASCII:
         return "non-ASCII byte";
@@ -50,14 +49,12 @@ static const char *message(enum error error)
     return "unknown error";
 }
 
-void fail(enum error error)
-{
+void fail(enum error error) {
     fprintf(stderr, "error: %s\n", message(error));
     exit(error);
 }
 
-void fail_overflow(void)
-{
+void fail_overflow(void) {
     fprintf(stderr, "check: fixnum overflow\n");
     exit(50);
 }

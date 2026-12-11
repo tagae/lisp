@@ -29,20 +29,17 @@
 #include "reader.h"
 #include "system.h"
 
-static void report_heap(void)
-{
+static void report_heap(void) {
     fprintf(stderr, "heap: %llu bytes\n", (unsigned long long)heap_used());
 }
 
-static value read_forms_of(const char *path)
-{
+static value read_forms_of(const char *path) {
     value source = read_file(path);
 
     return read_source(object_bytes(source), (size_t)object_length(source));
 }
 
-int main(int argc, char **argv)
-{
+int main(int argc, char **argv) {
     int files = 0;
     int first_argument;
     value *sources;

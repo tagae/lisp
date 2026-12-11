@@ -1,0 +1,8 @@
+# The layout of the C sources. See https://clang.llvm.org/docs/ClangFormatStyleOptions.html.
+
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 100
+#BreakBeforeBraces: Linux
+#AllowShortFunctionsOnASingleLine: None
+#AlignTrailingComments: false

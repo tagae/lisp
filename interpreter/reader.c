@@ -4,10 +4,11 @@
  * Strict C99, standard library only, no compiler extensions.
  */
 
+#include "reader.h"
+
 #include <string.h>
 
 #include "error.h"
-#include "reader.h"
 #include "symbol.h"
 
 struct reader {
@@ -15,25 +16,17 @@ struct reader {
     const unsigned char *end;
 };
 
-static int is_blank(unsigned char c)
-{
-    return c == ' ' || c == '\t' || c == '\n' || c == '\r';
-}
+static int is_blank(unsigned char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r'; }
 
 /* What ends a word, besides the end of the source. */
-static int ends_word(unsigned char c)
-{
+static int ends_word(unsigned char c) {
     return is_blank(c) || c == '(' || c == ')' || c == '\'' || c == '"' || c == ';';
 }
 
-static int is_digit(unsigned char c)
-{
-    return c >= '0' && c <= '9';
-}
+static int is_digit(unsigned char c) { return c >= '0' && c <= '9'; }
 
 /* The value of a hexadecimal digit. What is not a digit counts as 0. */
-static uint64_t digit_value(unsigned char c)
-{
+static uint64_t digit_value(unsigned char c) {
     if (is_digit(c)) {
         return (uint64_t)(c - '0');
     }
@@ -47,8 +40,7 @@ static uint64_t digit_value(unsigned char c)
 }
 
 /* Moves past blanks and comments, and gives whether anything is left. */
-static int skip_blanks(struct reader *reader)
-{
+static int skip_blanks(struct reader *reader) {
     while (reader->cursor != reader->end) {
         if (*reader->cursor == ';') {
             while (reader->cursor != reader->end && *reader->cursor != '\n') {
@@ -64,8 +56,7 @@ static int skip_blanks(struct reader *reader)
 }
 
 /* Adds x at the end of the list from `head` to `tail`, which nothing else sees yet. */
-static void append(value *head, value *tail, value x)
-{
+static void append(value *head, value *tail, value x) {
     value pair = make_pair(x, NIL);
 
     if (*head == NIL) {
@@ -77,8 +68,7 @@ static void append(value *head, value *tail, value x)
 }
 
 /* The depth one level further down. */
-static int deeper(int depth)
-{
+static int deeper(int depth) {
     if (depth == READER_MAX_DEPTH) {
         fail(ERROR_STACK_OVERFLOW);
     }
@@ -86,8 +76,7 @@ static int deeper(int depth)
 }
 
 /* A string, from just after its opening quote. */
-static value read_string(struct reader *reader)
-{
+static value read_string(struct reader *reader) {
     const unsigned char *start = reader->cursor;
     const unsigned char *p;
     size_t length = 0;
@@ -117,8 +106,7 @@ static value read_string(struct reader *reader)
 }
 
 /* Does the word start like an integer: an optional sign, then a digit? */
-static int looks_like_integer(const unsigned char *p, const unsigned char *end)
-{
+static int looks_like_integer(const unsigned char *p, const unsigned char *end) {
     if (p != end && (*p == '+' || *p == '-')) {
         p++;
     }
@@ -126,8 +114,7 @@ static int looks_like_integer(const unsigned char *p, const unsigned char *end)
 }
 
 /* The integer that the word is. Its digits wrap, which only an integer out of range shows. */
-static value parse_integer(const unsigned char *p, const unsigned char *end)
-{
+static value parse_integer(const unsigned char *p, const unsigned char *end) {
     int negative = *p == '-';
     uint64_t base = 10;
     uint64_t magnitude = 0;
@@ -146,8 +133,7 @@ static value parse_integer(const unsigned char *p, const unsigned char *end)
 }
 
 /* A symbol, an integer or `nil`: the longest run of bytes that end no word. */
-static value read_word(struct reader *reader)
-{
+static value read_word(struct reader *reader) {
     const unsigned char *start = reader->cursor;
     size_t length;
 
@@ -167,8 +153,7 @@ static value read_word(struct reader *reader)
 static value read_form(struct reader *reader, int depth);
 
 /* The forms up to `)`, from just after `(`. A loop: a long list is not a deep one. */
-static value read_list(struct reader *reader, int depth)
-{
+static value read_list(struct reader *reader, int depth) {
     value head = NIL;
     value tail = NIL;
 
@@ -185,8 +170,7 @@ static value read_list(struct reader *reader, int depth)
 }
 
 /* The form at the cursor, which is past blanks and comments and not at the end. */
-static value read_form(struct reader *reader, int depth)
-{
+static value read_form(struct reader *reader, int depth) {
     value datum;
 
     switch (*reader->cursor) {
@@ -213,8 +197,7 @@ static value read_form(struct reader *reader, int depth)
     return NIL;
 }
 
-value read_source(const unsigned char *source, size_t length)
-{
+value read_source(const unsigned char *source, size_t length) {
     struct reader reader;
     value head = NIL;
     value tail = NIL;

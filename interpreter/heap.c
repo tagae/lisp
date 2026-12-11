@@ -9,22 +9,22 @@
  * Strict C99, standard library only, no compiler extensions.
  */
 
+#include "heap.h"
+
 #include <stdlib.h>
 
 #include "error.h"
-#include "heap.h"
 
 #define BLOCK_WORDS (((uint64_t)1) << 17) /* 1 MiB */
-#define MAX_BLOCKS (((uint64_t)1) << 14) /* 16 GiB in all */
+#define MAX_BLOCKS (((uint64_t)1) << 14)  /* 16 GiB in all */
 
 static uint64_t *blocks[MAX_BLOCKS];
 static uint64_t block_count;
 static uint64_t next_word; /* The first free word. */
-static uint64_t end_word; /* The end of the memory that the first free word is in. */
+static uint64_t end_word;  /* The end of the memory that the first free word is in. */
 
 /* Moves to new blocks, as many as `words` words need. */
-static void grow(uint64_t words)
-{
+static void grow(uint64_t words) {
     uint64_t count = words / BLOCK_WORDS + (words % BLOCK_WORDS != 0);
     uint64_t *memory;
     uint64_t i;
@@ -43,8 +43,7 @@ static void grow(uint64_t words)
     end_word = block_count * BLOCK_WORDS;
 }
 
-uint64_t heap_allocate(uint64_t words)
-{
+uint64_t heap_allocate(uint64_t words) {
     uint64_t offset;
 
     if (words > end_word - next_word) {
@@ -55,14 +54,10 @@ uint64_t heap_allocate(uint64_t words)
     return offset;
 }
 
-uint64_t *heap_at(uint64_t offset)
-{
+uint64_t *heap_at(uint64_t offset) {
     uint64_t word = offset / 8;
 
     return blocks[word / BLOCK_WORDS] + word % BLOCK_WORDS;
 }
 
-uint64_t heap_used(void)
-{
-    return next_word * 8;
-}
+uint64_t heap_used(void) { return next_word * 8; }

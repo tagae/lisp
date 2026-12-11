@@ -14,7 +14,8 @@
  *                                 (or expression ...)
  *
  * `nil` is the only false value. A body is one expression. `(do)`, `(or)`, a `cond` of which no
- * clause matches and an `if` without the branch that it takes give `nil`. `(and)` is `t`. `def` gives `nil`. The bindings of a `let` do not see each other.
+ * clause matches and an `if` without the branch that it takes give `nil`. `(and)` is `t`. `def`
+ * gives `nil`. The bindings of a `let` do not see each other.
  *
  * Evaluation is left to right. A call evaluates its operator, then its operands, then checks that
  * the operator is a function and takes that many arguments. A function has a fixed number of

@@ -8,9 +8,9 @@
  * Strict C99, standard library only, no compiler extensions.
  */
 
-#include <string.h>
-
 #include "symbol.h"
+
+#include <string.h>
 
 #define BUCKETS 4096
 
@@ -21,8 +21,7 @@ enum { NAME, GLOBAL, NEXT, SYMBOL_WORDS };
 static value table[BUCKETS];
 
 /* FNV-1a. */
-static size_t bucket_of(const unsigned char *name, size_t length)
-{
+static size_t bucket_of(const unsigned char *name, size_t length) {
     uint64_t hash = UINT64_C(14695981039346656037);
     size_t i;
 
@@ -32,16 +31,14 @@ static size_t bucket_of(const unsigned char *name, size_t length)
     return (size_t)(hash % BUCKETS);
 }
 
-static int is_named(value symbol, const unsigned char *name, size_t length)
-{
+static int is_named(value symbol, const unsigned char *name, size_t length) {
     value string = symbol_name(symbol);
 
     return object_length(string) == length &&
            (length == 0 || memcmp(object_bytes(string), name, length) == 0);
 }
 
-value intern(const unsigned char *name, size_t length)
-{
+value intern(const unsigned char *name, size_t length) {
     size_t bucket = bucket_of(name, length);
     value symbol;
     value string;
@@ -63,17 +60,8 @@ value intern(const unsigned char *name, size_t length)
     return symbol;
 }
 
-value symbol_name(value symbol)
-{
-    return object_words(symbol)[NAME];
-}
+value symbol_name(value symbol) { return object_words(symbol)[NAME]; }
 
-value symbol_global(value symbol)
-{
-    return object_words(symbol)[GLOBAL];
-}
+value symbol_global(value symbol) { return object_words(symbol)[GLOBAL]; }
 
-void symbol_set_global(value symbol, value x)
-{
-    object_words(symbol)[GLOBAL] = x;
-}
+void symbol_set_global(value symbol, value x) { object_words(symbol)[GLOBAL] = x; }

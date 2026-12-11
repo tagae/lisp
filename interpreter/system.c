@@ -4,6 +4,8 @@
  * Strict C99, standard library only, no compiler extensions.
  */
 
+#include "system.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,14 +13,12 @@
 #include "error.h"
 #include "eval.h"
 #include "primitives.h"
-#include "system.h"
 
 static int argument_total;
 static char **argument_strings;
 
 /* Reads to the end, without asking for the size first: not every file can tell. */
-value read_file(const char *path)
-{
+value read_file(const char *path) {
     FILE *file = fopen(path, "rb");
     unsigned char *buffer = NULL;
     size_t capacity = 0;
@@ -52,8 +52,7 @@ value read_file(const char *path)
  * The string as C wants a file name: with a NUL at its end. One that holds a NUL names no file, and
  * so fails with `error`.
  */
-static const char *path_of(value string, enum error error)
-{
+static const char *path_of(value string, enum error error) {
     size_t length = (size_t)object_length(string);
     value path = make_byte_object(TYPE_BYTES, length + 1);
 
@@ -64,14 +63,12 @@ static const char *path_of(value string, enum error error)
     return (const char *)object_bytes(path);
 }
 
-static value primitive_read_file(const value *x)
-{
+static value primitive_read_file(const value *x) {
     check_type(x[0], TYPE_STRING);
     return read_file(path_of(x[0], ERROR_CANNOT_READ));
 }
 
-static value primitive_write_file(const value *x)
-{
+static value primitive_write_file(const value *x) {
     size_t length;
     FILE *file;
 
@@ -86,8 +83,7 @@ static value primitive_write_file(const value *x)
     return NIL;
 }
 
-static value primitive_write(const value *x)
-{
+static value primitive_write(const value *x) {
     uint64_t number = check_below(x[0], 3, ERROR_VALUE_RANGE);
     FILE *stream;
     size_t length;
@@ -105,8 +101,7 @@ static value primitive_write(const value *x)
     return NIL;
 }
 
-static value argument_string(const char *argument)
-{
+static value argument_string(const char *argument) {
     size_t length = strlen(argument);
     value string = make_byte_object(TYPE_STRING, length);
     size_t i;
@@ -120,8 +115,7 @@ static value argument_string(const char *argument)
     return string;
 }
 
-static value primitive_arguments(const value *x)
-{
+static value primitive_arguments(const value *x) {
     value list = NIL;
     int i;
 
@@ -132,14 +126,12 @@ static value primitive_arguments(const value *x)
     return list;
 }
 
-static value primitive_exit(const value *x)
-{
+static value primitive_exit(const value *x) {
     exit((int)check_below(x[0], 256, ERROR_VALUE_RANGE));
     return NIL; /* Never reached, but tcc on Linux does not know that exit does not return. */
 }
 
-void define_system_primitives(int argument_count, char **argument_values)
-{
+void define_system_primitives(int argument_count, char **argument_values) {
     argument_total = argument_count;
     argument_strings = argument_values;
     define_primitive("read-file", 1, primitive_read_file);

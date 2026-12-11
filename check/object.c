@@ -8,34 +8,30 @@
  * `exhaust-vector` and `exhaust-object` ask for more than the heap can hold.
  */
 
+#include "../interpreter/object.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "../interpreter/error.h"
 #include "../interpreter/heap.h"
-#include "../interpreter/object.h"
 #include "../interpreter/symbol.h"
 
 static int failures;
 
 #define CHECK(condition) check(__LINE__, #condition, (condition))
 
-static void check(int line, const char *condition, int holds)
-{
+static void check(int line, const char *condition, int holds) {
     if (!holds) {
         fprintf(stderr, "check/object.c:%d: %s\n", line, condition);
         failures++;
     }
 }
 
-static value symbol(const char *name)
-{
-    return intern((const unsigned char *)name, strlen(name));
-}
+static value symbol(const char *name) { return intern((const unsigned char *)name, strlen(name)); }
 
-static void check_values(void)
-{
+static void check_values(void) {
     CHECK(NIL == 2);
     CHECK(make_fixnum(0) == 0);
     CHECK(make_fixnum(5) == 40);
@@ -50,8 +46,7 @@ static void check_values(void)
     CHECK(!has_type(make_fixnum(2), TYPE_STRING));
 }
 
-static void check_pairs(void)
-{
+static void check_pairs(void) {
     value pair = make_pair(make_fixnum(1), NIL);
 
     CHECK((pair & TAG_MASK) == TAG_PAIR);
@@ -62,8 +57,7 @@ static void check_pairs(void)
     CHECK(make_pair(make_fixnum(1), NIL) != pair);
 }
 
-static void check_pair_size(void)
-{
+static void check_pair_size(void) {
     uint64_t before;
 
     make_pair(NIL, NIL);
@@ -72,8 +66,7 @@ static void check_pair_size(void)
     CHECK(heap_used() - before == 16);
 }
 
-static void check_byte_objects(void)
-{
+static void check_byte_objects(void) {
     uint64_t length;
 
     for (length = 0; length <= 17; length++) {
@@ -93,8 +86,7 @@ static void check_byte_objects(void)
     CHECK(has_type(make_byte_object(TYPE_STRING, 1), TYPE_STRING));
 }
 
-static void check_vectors(void)
-{
+static void check_vectors(void) {
     value vector = make_vector(3);
 
     CHECK(has_type(vector, TYPE_VECTOR));
@@ -105,8 +97,7 @@ static void check_vectors(void)
 }
 
 /* Allocations of all sizes, within a block and over several, do not overlap. */
-static void check_growth(void)
-{
+static void check_growth(void) {
     static const uint64_t sizes[] = {1, 100000, 131070, 131071, 131072, 400000, 3, 50000, 90000};
     value vectors[sizeof sizes / sizeof sizes[0]];
     size_t count = sizeof sizes / sizeof sizes[0];
@@ -130,8 +121,7 @@ static void check_growth(void)
     }
 }
 
-static void check_symbols(void)
-{
+static void check_symbols(void) {
     unsigned char name[] = "abc";
     value abc = intern(name, 3);
     value empty = intern(NULL, 0);
@@ -171,8 +161,7 @@ static void check_symbols(void)
     CHECK(symbol("abc") == abc);
 }
 
-int main(int argc, char **argv)
-{
+int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "fail") == 0) {
         fail((enum error)atoi(argv[2]));
     }

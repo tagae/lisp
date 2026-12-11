@@ -9,12 +9,13 @@
  * `check-reader nest-quotes DEPTH` read a source nested that deep.
  */
 
+#include "../interpreter/reader.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "../interpreter/object.h"
-#include "../interpreter/reader.h"
 #include "../interpreter/symbol.h"
 #include "print.h"
 
@@ -23,22 +24,19 @@ static int failures;
 #define CHECK(condition) check(__LINE__, #condition, (condition))
 #define CHECK_READ(source, expected) check_read(__LINE__, source, expected)
 
-static void check(int line, const char *condition, int holds)
-{
+static void check(int line, const char *condition, int holds) {
     if (!holds) {
         fprintf(stderr, "check/reader.c:%d: %s\n", line, condition);
         failures++;
     }
 }
 
-static value read_text(const char *source)
-{
+static value read_text(const char *source) {
     return read_source((const unsigned char *)source, strlen(source));
 }
 
 /* The expected text is that of the list of the forms of the source. */
-static void check_read(int line, const char *source, const char *expected)
-{
+static void check_read(int line, const char *source, const char *expected) {
     struct text text;
 
     print_value(&text, read_text(source));
@@ -48,13 +46,9 @@ static void check_read(int line, const char *source, const char *expected)
     }
 }
 
-static value first_form(const char *source)
-{
-    return pair_first(read_text(source));
-}
+static value first_form(const char *source) { return pair_first(read_text(source)); }
 
-static void check_forms(void)
-{
+static void check_forms(void) {
     CHECK_READ("", "()");
     CHECK_READ("  ; nothing\n", "()");
     CHECK_READ("a", "(a)");
@@ -91,8 +85,7 @@ static void check_forms(void)
     CHECK_READ("\"\\\\n\"", "(\"\\\\n\")");
 }
 
-static void check_identity(void)
-{
+static void check_identity(void) {
     value forms = read_text("a a \"s\" \"s\" (b) (b) \"\" \"\"");
     value x[8];
     int i;
@@ -111,8 +104,7 @@ static void check_identity(void)
 }
 
 /* A source of `opening` repeated `depth` times, then `a`, then `closing` as many times. */
-static value read_nested(char opening, const char *closing, size_t depth)
-{
+static value read_nested(char opening, const char *closing, size_t depth) {
     size_t closing_length = strlen(closing);
     size_t length = depth + 1 + depth * closing_length;
     char *source = malloc(length);
@@ -132,8 +124,7 @@ static value read_nested(char opening, const char *closing, size_t depth)
     return forms;
 }
 
-static void check_limits(void)
-{
+static void check_limits(void) {
     static char source[3 * 100000];
     value forms;
     size_t count = 0;
@@ -155,8 +146,7 @@ static void check_limits(void)
     CHECK(count == 100001);
 }
 
-int main(int argc, char **argv)
-{
+int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "read") == 0) {
         read_text(argv[2]);
         return 0;
