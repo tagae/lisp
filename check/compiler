@@ -58,11 +58,11 @@ for system in macos linux; do
     for interpreter; do
         count=$((count + 1))
         begin "make lc1 for $system with $interpreter"
-        INTERPRETER_CHECK_OVERFLOW=1 INTERPRETER_REPORT_HEAP=1 \
-            "$root/compiler/build" -i "$interpreter" $system "$work/$system-$count" 2>"$work/stage1" || {
-                cat "$work/stage1"
-                exit 1
-            }
+        if ! INTERPRETER_CHECK_OVERFLOW=1 INTERPRETER_REPORT_HEAP=1 \
+            "$root/compiler/build" -i "$interpreter" $system "$work/$system-$count" 2>"$work/stage1"; then
+            cat "$work/stage1"
+            exit 1
+        fi
         heap=$(sed -n 's/^heap: \([0-9]*\) bytes$/\1/p' "$work/stage1")
         [ "$heap" -le $budget ] ||
             fail "$interpreter: making lc1 for $system takes $heap bytes, over $budget"
