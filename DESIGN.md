@@ -5,10 +5,11 @@ A self-hosting functional Lisp whose compiler is written in itself and emits ARM
 directly.
 
 This document is a list of what is still to decide and to build. Much of it still describes what is
-built: that part is to move into the checks that `make test` runs, written to read as a
-specification, since a check is a specification that cannot go out of date. Once nothing is left to
-move, the document is gone. How those checks are to read comes first (see
-[To design](#to-design)).
+built: that part is to move into specifications, Markdown documents in `check/` that state each rule
+with examples, which `make test` runs on the interpreter and on the compiler (see `check/examples`),
+since an example that runs cannot go out of date. Once nothing is left to move, the document is
+gone. The special forms are the first to have moved, into `check/lisp0/forms.md`, and the other
+checks of Lisp-0 are to follow them.
 
 
 Objectives
@@ -77,11 +78,6 @@ To design
 
 Each of these is to be designed in a session of its own, and written down here before anything of it
 is built.
-
-**Checks that read as a specification.** A check is to state one rule as plainly as this document
-does: the rule, its examples, and what each must give, in a form that `make test` runs on both the
-interpreter and the compiler. Lisp-0 and the interpreter come first, since they are frozen first.
-Each part of this document then moves into such checks once it is built.
 
 **No ambient authority.** The language, Lisp-0 included, is to be secure in the sense of
 [E](https://en.wikipedia.org/wiki/E_(programming_language)) and of Caja, which brought its model to
@@ -280,32 +276,10 @@ Its rules on data, truthiness and syntax are therefore those of the full languag
 It contains only what the compiler cannot reasonably do without, because every form and primitive is
 implemented twice: in C in the interpreter, and in the code generator.
 
-**Special forms**, all hardcoded: `quote`, `if`, `fn`, `def`, `let`, `cond`, `and`, `or`. A body,
-that of a `fn`, a `let` or a `cond` clause, is one or more expressions, which run in order: its
-value is that of the last, and a body is the one way to sequence. `if` may leave out its else
-branch, which is then `nil`. `(and)` is `t`. `(or)`, `(cond)` and a `cond` of which no clause
-matches are `nil`. `def` returns `nil`. The names of the special forms and of the
-[compile-only primitives](#primitives) are reserved, and so are `set!`, which has no meaning in
-Lisp-0 and is kept for the later languages, `t` and `nil`: they cannot name a global, a parameter or
-a `let` binding.
-
-Their shapes, where `...` is any number of expressions and `else` is optional:
-
-```text
-(quote datum)    'datum
-(if test then else)
-(fn (name ...) body ...)
-(fn name body ...)
-(def name value)
-(let ((name value) ...) body ...)
-(cond (test body ...) ...)
-(and expression ...)
-(or expression ...)
-```
-
-A `fn` whose parameters are a name takes all its arguments, as a list. A name repeated among the
-parameters of a `fn` or the bindings of a `let` makes the form malformed. A last `cond` clause whose
-test is `t` catches what the others do not.
+**Special forms**, all hardcoded: `quote`, `if`, `fn`, `def`, `let`, `cond`, `and`, `or` (see
+`check/lisp0/forms.md`). Their names and those of the [compile-only primitives](#primitives) are
+reserved, and so are `set!`, which has no meaning in Lisp-0 and is kept for the later languages, `t`
+and `nil`: they cannot name a global, a parameter or a `let` binding.
 
 **Data**: pairs, interned symbols, fixnums, strings, bytevectors, vectors, functions and `nil`.
 

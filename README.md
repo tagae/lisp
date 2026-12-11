@@ -12,7 +12,8 @@ Layout
 
 * `interpreter/`: the bootstrap interpreter for Lisp-0, in strict C99
 * `compiler/`: the compiler, its library and the runtime of its executables, in Lisp-0
-* `check/`: the checks that `make test` runs
+* `check/`: the checks that `make test` runs, among them the specifications of Lisp-0 in
+  `check/lisp0`
 * `tools/`: `tcc`, which builds the C compiler of that name from source, and `emacs/lisp0-mode.el`,
   an Emacs major mode for Lisp-0
 * `build/`: what is built, per C compiler (e.g., `build/tcc/interpreter`)

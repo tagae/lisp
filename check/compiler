@@ -6,8 +6,9 @@
 #   of memory. Nothing is freed while lc1 is made, so the compiler must not outgrow its budget.
 # - lc1 compiles itself into lc2, and lc2 into lc3, elsewhere and with another environment. All
 #   three must be the same.
-# - Programs and errors must behave as they do under the interpreter. A source that is wrong in
-#   itself fails to compile, with what running it gives.
+# - The examples of the specifications in check/lisp0 (see check/examples), programs and errors must
+#   behave as they do under the interpreter. A source that is wrong in itself fails to compile, with
+#   what running it gives.
 #
 # The chain is checked for the system that this runs on, which must be arm64 macOS or arm64 Linux.
 # On another host, only that each build makes the same compiler for both.
@@ -146,6 +147,41 @@ expect_failure() {
     fi
     check_result "$1" '' "error: $(message_of "$1")" "$2"
 }
+
+# expect_specification SPECIFICATION: its examples, as check/examples takes them out, after the
+# library.
+expect_specification() {
+    examples=$work/$1
+    check/examples "$1" "$examples"
+    begin "the examples of $1"
+    if build "$root/check/library.lisp" "$examples/program.lisp"; then
+        chmod +x "$work/program"
+        status=0
+        limited "$work/program" >"$work/stdout" 2>"$work/stderr" || status=$?
+        if [ $status -ne 0 ] || [ -s "$work/stderr" ] ||
+            ! cmp -s "$examples/program.stdout" "$work/stdout"; then
+            fail "$1: exit status $status: $(cat "$work/stderr")
+$(diff "$examples/program.stdout" "$work/stdout")"
+        fi
+    else
+        fail "$1: does not compile: $(cat "$work/stderr")"
+    fi
+    while read -r line _ message; do
+        begin "error $message: $1:$line"
+        status=0
+        build "$root/check/library.lisp" "$examples/$line.lisp" || status=$?
+        if [ $status -eq 0 ]; then
+            chmod +x "$work/program"
+            limited "$work/program" >"$work/stdout" 2>"$work/stderr" || status=$?
+        fi
+        check_result "$(status_of "$message")" "$(cat "$examples/$line.stdout")" \
+            "error: $message" "$1:$line"
+    done <"$examples/errors"
+}
+
+for specification in check/lisp0/*.md; do
+    expect_specification "$specification"
+done
 
 for table in check/errors.table check/compiler-errors.table; do
     while read -r expected source; do

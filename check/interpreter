@@ -1,9 +1,10 @@
 #!/bin/sh
 
 # Checks every build of the interpreter that it is given, one per C compiler, as a whole: the
-# programs in check/lisp0, and those that check parts of the compiler, check/prelude.lisp and
-# check/assembler.lisp, each of which must write what its .stdout file holds and exit with status 0,
-# then the errors of check/errors.table and the command line.
+# examples of the specifications in check/lisp0 (see check/examples), the programs there, and those
+# that check parts of the compiler, check/prelude.lisp and check/assembler.lisp, each of which must
+# write what its .stdout file holds and exit with status 0, then the errors of check/errors.table and
+# the command line.
 #
 # Usage, from the repository root: check/interpreter build/<compiler>/interpreter... (`make test`)
 
@@ -63,7 +64,23 @@ expect_program() {
     unset INTERPRETER_CHECK_OVERFLOW
 }
 
+# expect_specification SPECIFICATION: its examples, as check/examples takes them out, after the
+# prelude and the library. Those that the interpreter does not check are left out.
+expect_specification() {
+    examples=$work/$1
+    check/examples "$1" "$examples"
+    expect_program compiler/prelude.lisp check/library.lisp "$examples/program.lisp"
+    while read -r line side message; do
+        [ "$side" = both ] || continue
+        expect "$(status_of "$message")" "$(cat "$examples/$line.stdout")" "error: $message" \
+            compiler/prelude.lisp check/library.lisp "$examples/$line.lisp"
+    done <"$examples/errors"
+}
+
 check_programs() {
+    for specification in check/lisp0/*.md; do
+        expect_specification "$specification"
+    done
     for source in check/lisp0/*.lisp; do
         expect_program compiler/prelude.lisp check/library.lisp "$source"
     done

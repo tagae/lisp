@@ -30,6 +30,24 @@
            (buffer-push! buffer (first list))
            (push-all! buffer (rest list))))))
 
+; Whether a value has the shape and contents of a datum: a list, a symbol, an integer, a string or
+; nil. Lisp-0 cannot tell a string from a bytevector, a vector or a function, so where the datum is
+; a string, the value must be one.
+(def as-stated?
+  (fn (value datum)
+    (cond ((pair? datum)
+           (and (pair? value)
+                (as-stated? (first value) (first datum))
+                (as-stated? (rest value) (rest datum))))
+          ((or (symbol? datum) (integer? datum) (not datum)) (identical? value datum))
+          ((or (pair? value) (symbol? value) (integer? value) (not value)) nil)
+          (t (string=? value datum)))))
+
+; What the examples of a specification run for a value that they state (see examples).
+(def expect-value
+  (fn (value datum)
+    (if (as-stated? value datum) nil (print "the value differs\n"))))
+
 (def integer->string
   (fn (number)
     (let ((text (buffer)))

@@ -16,3 +16,12 @@ too.
 
 The documents may refer to the code. When a rule is written in both, as the syntax of Lisp-0 is, a
 change updates both, and the checks that `make test` runs pin down what the code does.
+
+
+Rules are stated with examples
+------------------------------
+
+A rule of Lisp-0 that is built is stated in a specification in `check/lisp0`: a Markdown document
+whose `lisp` code blocks hold examples, each with the value, the output or the error it must give.
+`make test` runs them on the interpreter and on the compiler. `check/examples` says how an example
+is written.

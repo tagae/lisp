@@ -1,0 +1,182 @@
+#!/bin/sh
+
+# Takes the examples out of a specification, so that the checks can run them on the interpreter and
+# on the compiler. A specification is a Markdown document that states rules in prose and shows them
+# in `lisp` code blocks, where an example is code followed by what it must give, in comments:
+#
+#     (if nil 1 2)        ; => 2
+#     (print "1\n")       ; writes "1\n"
+#     (quote)             ; error: malformed special form
+#     (fn (a a) 1)        ; error: malformed special form (compiler only)
+#
+# - `=>` gives the value of the example's last form as a datum: a list, a symbol, an integer, a
+#   string or nil. The value must have its shape and contents, as `expect-value` compares them (see
+#   library.lisp).
+# - `writes` gives what the example writes to stdout, as a string.
+# - `error:` gives the error that ends it, with the status of that message. `(compiler only)` marks
+#   one that the interpreter does not check: a program that makes it is undefined there.
+#
+# An expectation goes at the end of the example's last line, or on a line of its own after it. An
+# example takes in the code above it, back to the previous example or a blank line. Code with no
+# expectation, such as a definition, is there for what follows. A form at top level begins a line
+# and its other lines are indented, so the last line that begins with neither a blank nor `;` is
+# where the last form begins.
+#
+# The examples that end in an error are a program each. All the others make one program, in the
+# order of the document, so that a definition holds for the rest of it. In DIRECTORY:
+#
+# - program.lisp, and program.stdout what it must write: before each example, a line that names the
+#   specification and the line of its first expectation, then what the example writes. A value that
+#   is not as stated writes `the value differs`.
+# - For each example that ends in an error, LINE.lisp and LINE.stdout, and a line in `errors`: LINE,
+#   `both` or `compiler`, and the message.
+#
+# The programs are to be run after the prelude and library.lisp.
+#
+# Usage: check/examples SPECIFICATION DIRECTORY
+
+set -o errexit -o nounset
+
+[ $# -eq 2 ] || {
+    echo "Usage: $0 SPECIFICATION DIRECTORY" >&2
+    exit 2
+}
+
+mkdir -p "$2"
+: >"$2/program.lisp"
+: >"$2/program.stdout"
+: >"$2/errors"
+
+awk -v directory="$2" '
+function fail(message) {
+    printf "%s:%d: %s\n", FILENAME, FNR, message >"/dev/stderr"
+    failed = 1
+    exit 1
+}
+
+function trim(text) {
+    sub(/[ \t]+$/, "", text)
+    return text
+}
+
+# The bytes that a string literal stands for.
+function unescape(literal,    text, i, c) {
+    if (literal !~ /^".*"$/)
+        fail("writes takes a string")
+    text = ""
+    for (i = 2; i < length(literal); i++) {
+        c = substr(literal, i, 1)
+        if (c == "\\") {
+            c = substr(literal, ++i, 1)
+            if (c == "n")
+                c = "\n"
+            else if (c != "\\" && c != "\"")
+                fail("bad escape")
+        }
+        text = text c
+    }
+    return text
+}
+
+function expect(text) {
+    if (!line)
+        line = FNR
+    if (text ~ /^=> /) {
+        if (value != "")
+            fail("two values")
+        value = trim(substr(text, 4))
+    } else if (text ~ /^writes /) {
+        writes = writes unescape(trim(substr(text, 8)))
+    } else {
+        if (message != "")
+            fail("two errors")
+        message = trim(substr(text, 8))
+    }
+    open = 1
+}
+
+function finish(    i, last, side, name) {
+    if (message != "") {
+        if (value != "")
+            fail("a value and an error")
+        side = "both"
+        if (sub(/ \(compiler only\)$/, "", message))
+            side = "compiler"
+        name = directory "/" line
+        for (i = 1; i <= count; i++)
+            print code[i] >(name ".lisp")
+        printf "%s", writes >(name ".stdout")
+        close(name ".lisp")
+        close(name ".stdout")
+        print line, side, message >>(directory "/errors")
+    } else {
+        printf "(print \"%s:%d\\n\")\n", FILENAME, line >>program
+        printf "%s:%d\n%s", FILENAME, line, writes >>stdout
+        last = count + 1
+        if (value != "") {
+            for (last = count; last > 0 && code[last] !~ /^[^ \t;]/; last--)
+                ;
+            if (!last)
+                fail("no form for the value")
+        }
+        for (i = 1; i < last; i++)
+            print code[i] >>program
+        if (value != "") {
+            print "(expect-value" >>program
+            for (i = last; i <= count; i++)
+                print code[i] >>program
+            print "\047" value ")" >>program
+        }
+    }
+    count = 0
+    line = 0
+    open = 0
+    value = writes = message = ""
+}
+
+# The end of a group of lines: an example still open ends, and code that no expectation follows is
+# for what comes after.
+function flush(    i) {
+    if (open)
+        finish()
+    for (i = 1; i <= count; i++)
+        print code[i] >>program
+    count = 0
+}
+
+BEGIN {
+    program = directory "/program.lisp"
+    stdout = directory "/program.stdout"
+}
+
+!inside && /^```lisp[ \t]*$/ { inside = 1; next }
+inside && /^```/ { flush(); inside = 0; next }
+!inside { next }
+/^[ \t]*$/ { flush(); next }
+
+match($0, /; (=> |writes |error: )/) {
+    before = trim(substr($0, 1, RSTART - 1))
+    if (before != "") {
+        if (open)
+            finish()
+        code[++count] = before
+    } else if (!open && !count) {
+        fail("an expectation with no example")
+    }
+    expect(substr($0, RSTART + 2))
+    next
+}
+
+{
+    if (open)
+        finish()
+    code[++count] = $0
+}
+
+END {
+    if (failed)
+        exit 1
+    if (inside)
+        fail("a code block that does not end")
+}
+' "$1"

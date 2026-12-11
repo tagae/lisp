@@ -29,3 +29,16 @@ message_of() {
     *) echo "no error $1" ;;
     esac
 }
+
+# status_of MESSAGE: fails if no error has it.
+status_of() {
+    candidate=10
+    while [ $candidate -le 41 ]; do
+        [ "$(message_of $candidate)" != "$1" ] || {
+            echo $candidate
+            return
+        }
+        candidate=$((candidate + 1))
+    done
+    return 1
+}
