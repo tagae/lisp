@@ -93,9 +93,16 @@ frozen. It changes how the compiler is written too: to call a function that writ
 caller must first obtain a reference to that file. Open: how such a reference, and whatever else a
 program may do, is granted, to the compiler as to any program, and what stays inside the runtime.
 
-**Namespaces or packages**, as Common Lisp has, are to be assessed. Which names a piece of code can
-refer to decides what it can reach, so they are to be designed together with the capabilities: what
-a namespace exports is what others are handed.
+**Namespaces** are left to the middle language: Lisp-0 keeps one namespace. The compiler does
+without them, and they would cost the interpreter globals keyed by namespace, functions that
+remember theirs, and errors of their own. A file that names no namespace keeps its Lisp-0 meaning,
+so adding them later changes no Lisp-0 program. The likely shape is Go's: one namespace per file,
+and a name from another namespace always qualified, as `namespace:name`, with the `:` that Lisp-0
+reserves. Packages as in Common Lisp are not the model: their reader interns each symbol in the
+current package, so reading must alternate with evaluation. Namespaces carry no authority: a name
+that any file can write, such as `system:write-file`, is ambient authority under another spelling.
+Authority travels as values (see the item above), and namespaces only organise names. Open: how
+exports are declared, and whether a macro qualifies the names in its expansion.
 
 **Streams.** The compiler is to read its source from a stream and write its output to one, without
 knowing whether it is a file or something else. The basic way to get at a file is to be
