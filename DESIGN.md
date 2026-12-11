@@ -5,11 +5,9 @@ A self-hosting functional Lisp whose compiler is written in itself and emits ARM
 directly.
 
 This document is a list of what is still to decide and to build. Much of it still describes what is
-built: that part is to move into specifications, Markdown documents in `check/` that state each rule
-with examples, which `make test` runs on the interpreter and on the compiler (see `check/examples`),
-since an example that runs cannot go out of date. Once nothing is left to move, the document is
-gone. The special forms are the first to have moved, into `check/lisp0/forms.md`, and the other
-checks of Lisp-0 are to follow them.
+built: that part is to move into the checks that `make test` runs, since a check cannot go out of
+date. Once nothing is left to move, the document is gone. How those checks are to read is still open
+(see [To design](#to-design)).
 
 
 Objectives
@@ -78,6 +76,11 @@ To design
 
 Each of these is to be designed in a session of its own, and written down here before anything of it
 is built.
+
+**Checks that read as a specification.** The special forms are stated in a specification,
+`check/lisp0/forms.md`: a Markdown document whose examples `make test` runs on the interpreter and
+on the compiler (see `check/examples`). The other checks are still code. Open: whether every check
+moves into such specifications, or the checks go back to being code alone.
 
 **No ambient authority.** The language, Lisp-0 included, is to be secure in the sense of
 [E](https://en.wikipedia.org/wiki/E_(programming_language)) and of Caja, which brought its model to
