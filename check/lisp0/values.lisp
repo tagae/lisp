@@ -30,10 +30,6 @@
 (is "quotient-negative-dividend\n" (quotient -7 2) -3)
 (is "quotient-negative-divisor\n" (quotient 7 -2) -3)
 (is "quotient-negatives\n" (quotient -7 -2) 3)
-(is "remainder\n" (remainder 7 2) 1)
-(is "remainder-negative-dividend\n" (remainder -7 2) -1)
-(is "remainder-negative-divisor\n" (remainder 7 -2) 1)
-(is "remainder-negatives\n" (remainder -7 -2) -1)
 (expect "<\n" (and (< 1 2) (not (< 2 1)) (not (< 1 1)) (< -1 0) (not (< 0 -1)) (< -2 -1)))
 
 (def largest 1152921504606846975)
@@ -44,7 +40,6 @@
 (is "*-to-smallest\n" (* 576460752303423488 -2) smallest)
 (is "quotient-extreme\n" (quotient smallest 2) -576460752303423488)
 (is "quotient-by-smallest\n" (quotient smallest smallest) 1)
-(is "remainder-extreme\n" (remainder smallest -1) 0)
 
 ; Bits.
 (is "bit-and\n" (bit-and 12 10) 8)

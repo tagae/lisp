@@ -137,11 +137,6 @@
 (def multiply (fn (target left right) (registers 0x9B007C00 target left right)))
 ;   sdiv x<target>, x<left>, x<right>
 (def divide (fn (target left right) (registers 0x9AC00C00 target left right)))
-; target = from - left * right
-;   msub x<target>, x<left>, x<right>, x<from>
-(def multiply-subtract
-  (fn (target left right from)
-    (registers (+ 0x9B008000 (shift-left from 10)) target left right)))
 ;   lsl x<target>, x<source>, x<count>
 (def shift-left-register
   (fn (target source count) (registers 0x9AC02000 target source count)))
@@ -164,7 +159,7 @@
 ;   lsl x<target>, x<source>, #<count>
 (def shift-left-immediate
   (fn (target source count)
-    (bit-field 0xD3400000 target source (remainder (- 64 count) 64) (- 63 count))))
+    (bit-field 0xD3400000 target source (bit-and (- 64 count) 63) (- 63 count))))
 ;   lsr x<target>, x<source>, #<count>
 (def shift-right-immediate
   (fn (target source count) (bit-field 0xD3400000 target source count 63)))
@@ -208,7 +203,7 @@
 ; A word: an offset from -256 to 255, or a multiple of 8 up to 32760.
 (def word-access
   (fn (scaled unscaled-opcode register base offset)
-    (if (and (>= offset 0) (identical? (remainder offset 8) 0))
+    (if (and (>= offset 0) (identical? (bit-and offset 7) 0))
         (with-immediate scaled register base (quotient offset 8))
         (unscaled unscaled-opcode register base offset 0))))
 ;   ldr x<register>, [x<base>, #<offset>]     (ldur if the offset is negative or not a multiple of 8)

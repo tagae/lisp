@@ -33,7 +33,7 @@
 (defconst lisp0-primitives
   '("pair" "first" "rest" "pair?"
     "identical?" "symbol?" "integer?"
-    "+" "-" "*" "quotient" "remainder" "<"
+    "+" "-" "*" "quotient" "<"
     "bit-and" "bit-or" "shift-left" "shift-right"
     "string-length" "string-byte" "bytes->string"
     "bytes" "bytes-length" "bytes-get" "bytes-set!"

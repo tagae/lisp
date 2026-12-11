@@ -6,6 +6,9 @@
   (fn (f initial list)
     (if list (reduce f (f initial (first list)) (rest list)) initial)))
 
+; Truncates toward zero, as `quotient` does, so it has the sign of `a`.
+(def remainder (fn (a b) (- a (* (quotient a b) b))))
+
 (def string-append
   (fn (a b)
     (let ((joined (bytes (+ (string-length a) (string-length b)))))

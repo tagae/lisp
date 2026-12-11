@@ -443,8 +443,8 @@ gives that string.
   negative value and converting a word above `INT64_MAX` to `int64_t` implementation-defined. `<`
   compares with the sign bits flipped, division works on magnitudes, and arithmetic right shift is
   implemented explicitly. Nothing relies on compiler flags such as `-fwrapv`.
-* Division and remainder truncate toward zero, which matches both ARM64 `sdiv` and C99 `/` and `%`.
-  Dividing by zero is an error: `sdiv` returns 0 without trapping, and in C it is undefined.
+* Division truncates toward zero, which matches both ARM64 `sdiv` and C99 `/`. Dividing by zero is
+  an error: `sdiv` returns 0 without trapping, and in C it is undefined.
 * Shift counts must be in 0–63. `lslv` and `asrv` use the count modulo 64, and in C a shift by 64 or
   more is undefined.
 
@@ -491,7 +491,7 @@ therefore tests these errors against lc1 alone.
 | 33     | `wrong type`                | an operand of the wrong type            |
 | 34     | `index out of range`        | an index outside a string or a buffer   |
 | 35     | `value out of range`        | a number that a primitive cannot accept |
-| 36     | `division by zero`          | `quotient` or `remainder` by zero       |
+| 36     | `division by zero`          | `quotient` by zero                      |
 | 37     | `shift count out of range`  | a shift count outside 0–63              |
 | 38     | `stack overflow`            | recursion too deep                      |
 | 39     | `out of memory`             | the heap is exhausted                   |
@@ -515,14 +515,14 @@ cheapest way:
 
 ### Primitives
 
-About thirty-five. Each exists because it cannot be written in Lisp-0, except a few such as `bit-or`
-and `remainder`, which would cost too much written in it:
+About thirty-five. Each exists because it cannot be written in Lisp-0, except a few such as
+`bit-or`, which would cost too much written in it:
 
 | Group              | Primitives                                              |
 |--------------------|---------------------------------------------------------|
 | Pairs              | `pair`, `first`, `rest`, `pair?`                        |
 | Types and identity | `identical?`, `symbol?`, `integer?`                     |
-| Arithmetic         | `+`, `-`, `*`, `quotient`, `remainder`, `<`             |
+| Arithmetic         | `+`, `-`, `*`, `quotient`, `<`                          |
 | Bits               | `bit-and`, `bit-or`, `shift-left`, `shift-right`        |
 | Strings            | `string-length`, `string-byte`, `bytes->string`         |
 | Bytevectors        | `bytes`, `bytes-length`, `bytes-get`, `bytes-set!`      |

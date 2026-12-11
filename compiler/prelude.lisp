@@ -346,5 +346,5 @@
           (schedule (vector 64))
           (blocks (quotient count 64)))
       (sha256-blocks! state schedule source start blocks)
-      (sha256-finish! state schedule source (+ start (* blocks 64)) (remainder count 64) count)
+      (sha256-finish! state schedule source (+ start (* blocks 64)) (bit-and count 63) count)
       (sha256-digest-from! state (bytes 32) 0))))

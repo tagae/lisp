@@ -65,11 +65,6 @@
     (list (check-division)
           (divide 9 0 1)
           (shift-left-immediate 0 9 3))))
-(def emit-remainder
-  (fn ()
-    (list (check-division)
-          (divide 9 0 1)
-          (multiply-subtract 0 9 1 0))))
 
 ; Leaves the count, which is from 0 to 63, in x9.
 (def check-shift
@@ -316,7 +311,6 @@
           ((identical? name '-) (list (check-fixnums) (subtract 0 0 1)))
           ((identical? name '*) (emit-product))
           ((identical? name 'quotient) (emit-quotient))
-          ((identical? name 'remainder) (emit-remainder))
           ((identical? name '<) (list (check-fixnums) (compare 0 1) (boolean condition-below)))
           ((identical? name 'bit-and) (list (check-fixnums) (bitwise-and 0 0 1)))
           ((identical? name 'bit-or) (list (check-fixnums) (bitwise-or 0 0 1)))

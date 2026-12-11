@@ -5,7 +5,7 @@
  *
  *   (pair x x) (first x) (rest x) (pair? x)
  *   (identical? x x) (symbol? x) (integer? x)
- *   (+ n n) (- n n) (* n n) (quotient n n) (remainder n n) (< n n)
+ *   (+ n n) (- n n) (* n n) (quotient n n) (< n n)
  *   (bit-and n n) (bit-or n n) (shift-left n n) (shift-right n n)
  *   (string-length s) (string-byte s i) (bytes->string b n)
  *   (bytes n) (bytes-length b) (bytes-get b i) (bytes-set! b i n)

@@ -144,12 +144,6 @@ static value primitive_quotient(const value *x) {
     return fixnum_of(negative, result);
 }
 
-/* The remainder has the sign of the dividend. */
-static value primitive_remainder(const value *x) {
-    check_divisor(x);
-    return fixnum_of((x[0] & SIGN) != 0, magnitude(x[0]) % magnitude(x[1]));
-}
-
 static value primitive_less(const value *x) {
     check_fixnums(x);
     /* With their sign bits flipped, unsigned words are in the order of the signed numbers. */
@@ -297,7 +291,6 @@ static const struct {
     {"-", 2, primitive_subtract},
     {"*", 2, primitive_multiply},
     {"quotient", 2, primitive_quotient},
-    {"remainder", 2, primitive_remainder},
     {"<", 2, primitive_less},
     {"bit-and", 2, primitive_bit_and},
     {"bit-or", 2, primitive_bit_or},
