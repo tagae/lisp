@@ -3,6 +3,7 @@
 [global]
 editorconfig = true         # the line length is that of .editorconfig
 exclude = [".git"]          # what tools keep there is no documentation
+disable = ["MD041"]         # the README has no title: the project has no name yet
 
 [MD003]
 style = "setext-with-atx"   # underlined H1 and H2, ### below

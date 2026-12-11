@@ -5,6 +5,7 @@
 	check-plugin \
 	format \
 	check-format \
+	lint \
 	test \
 	clean
 
@@ -38,11 +39,15 @@ object_checks := $(COMPILERS:%=build/%/check-object)
 reader_checks := $(COMPILERS:%=build/%/check-reader)
 eval_checks := $(COMPILERS:%=build/%/check-eval)
 
-# The C sources have the layout that .clang-format gives. `make format` applies it and
-# `make check-format`, which `make test` runs first, fails on a source that does not have it. macOS
-# keeps clang-format among its developer tools instead of on the path.
+# The sources have a layout: that of .clang-format for the C ones, 4 spaces of indentation for the
+# shell scripts, and that of .rumdl.toml for the documents. `make format` applies it, and
+# `make check-format`, which `make test` runs first, fails on a file that does not have it.
+# `make lint` has shellcheck go over the scripts. macOS keeps clang-format among its developer
+# tools instead of on the path.
 CLANG_FORMAT ?= $(or $(shell xcrun --find clang-format 2>/dev/null),clang-format)
 formatted := $(interpreter_sources) $(interpreter_headers) $(wildcard check/*.c check/*.h)
+# The scripts that shfmt finds by their shebang, and those that are only sourced, which have none.
+shell_scripts = $(shell shfmt -f check compiler docs tools) check/messages tools/intellij/ide
 
 interpreter: $(interpreters)
 
@@ -97,11 +102,18 @@ check-plugin:
 
 format:
 	$(CLANG_FORMAT) -i $(formatted)
+	shfmt -i 4 -w $(shell_scripts)
+	rumdl fmt
 
 check-format:
 	$(CLANG_FORMAT) --dry-run -Werror $(formatted)
+	shfmt -i 4 -d $(shell_scripts)
+	rumdl check
 
-test: check-format interpreter $(object_checks) $(reader_checks) $(eval_checks)
+lint:
+	shellcheck -x $(shell_scripts)
+
+test: check-format lint interpreter $(object_checks) $(reader_checks) $(eval_checks)
 	check/interpreter $(interpreters)
 	set -e; for check in $(object_checks) $(reader_checks) $(eval_checks); do \
 		$$check; \
