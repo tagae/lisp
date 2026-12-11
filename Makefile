@@ -3,6 +3,8 @@
 	compiler \
 	plugin \
 	check-plugin \
+	format \
+	check-format \
 	test \
 	clean
 
@@ -35,6 +37,12 @@ library_sources := $(filter-out interpreter/main.c,$(interpreter_sources))
 object_checks := $(COMPILERS:%=build/%/check-object)
 reader_checks := $(COMPILERS:%=build/%/check-reader)
 eval_checks := $(COMPILERS:%=build/%/check-eval)
+
+# The C sources have the layout that .clang-format gives. `make format` applies it and
+# `make check-format`, which `make test` runs first, fails on a source that does not have it. macOS
+# keeps clang-format among its developer tools instead of on the path.
+CLANG_FORMAT ?= $(or $(shell xcrun --find clang-format 2>/dev/null),clang-format)
+formatted := $(interpreter_sources) $(interpreter_headers) $(wildcard check/*.c check/*.h)
 
 interpreter: $(interpreters)
 
@@ -87,7 +95,13 @@ plugin:
 check-plugin:
 	check/intellij
 
-test: interpreter $(object_checks) $(reader_checks) $(eval_checks)
+format:
+	$(CLANG_FORMAT) -i $(formatted)
+
+check-format:
+	$(CLANG_FORMAT) --dry-run -Werror $(formatted)
+
+test: check-format interpreter $(object_checks) $(reader_checks) $(eval_checks)
 	check/interpreter $(interpreters)
 	set -e; for check in $(object_checks) $(reader_checks) $(eval_checks); do \
 		$$check; \
