@@ -10,6 +10,7 @@
 set -o errexit -o nounset
 
 dir=$(cd "${0%/*}" && pwd)
+# shellcheck source=ide source-path=SCRIPTDIR
 . "$dir/ide"
 
 out=$dir/../../build/intellij

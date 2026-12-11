@@ -1,5 +1,6 @@
+# shellcheck shell=sh disable=SC2034
 # Finds the IDE that the plugin is built against and run with. It is sourced by the other scripts,
-# which set $0 to their own name.
+# which set $0 to their own name and use the `java_home` and `launcher` that it sets.
 #
 # IDEA names the directory of an installed IntelliJ IDEA that holds lib/ and jbr/: on macOS the
 # Contents directory of the application, and on Linux the directory that the archive unpacks to.

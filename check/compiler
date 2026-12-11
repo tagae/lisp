@@ -60,9 +60,9 @@ for system in macos linux; do
         begin "make lc1 for $system with $interpreter"
         INTERPRETER_CHECK_OVERFLOW=1 INTERPRETER_REPORT_HEAP=1 \
             "$root/compiler/build" -i "$interpreter" $system "$work/$system-$count" 2>"$work/stage1" || {
-            cat "$work/stage1"
-            exit 1
-        }
+                cat "$work/stage1"
+                exit 1
+            }
         heap=$(sed -n 's/^heap: \([0-9]*\) bytes$/\1/p' "$work/stage1")
         [ "$heap" -le $budget ] ||
             fail "$interpreter: making lc1 for $system takes $heap bytes, over $budget"

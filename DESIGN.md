@@ -22,8 +22,8 @@ Lisp and Go, uses its own names, and is source-compatible with none of them.
 **Why self-hosting.**
 
 * A compiler that compiles itself is the proof that the language is not a toy.
-- Bootstrapping stays simple: a small C compiler such as tcc is enough to start the chain.
-- Every byte between source and executable is under the project's control and can be understood.
+* Bootstrapping stays simple: a small C compiler such as tcc is enough to start the chain.
+* Every byte between source and executable is under the project's control and can be understood.
 
 **What comes with it.** A language reference, readable error messages and a one-command build from
 source.
@@ -31,14 +31,14 @@ source.
 **Bootstrap goals.**
 
 * **Self-hosting** — the compiler compiles its own source.
-- **Toolchain-independent** — no C compiler, no assembler, no linker in the build: each stage
+* **Toolchain-independent** — no C compiler, no assembler, no linker in the build: each stage
   compiles the next with nothing else. The only external dependency is a C compiler, to build the
   interpreter that starts the chain, plus the kernel (on macOS, also dyld and libSystem, which the
   kernel requires in every process: see [macOS](#macos)).
-- **A minimal C interpreter** — the interpreter is the only part of the project that is not written
+* **A minimal C interpreter** — the interpreter is the only part of the project that is not written
   in the language itself, so it is kept as small as possible. Whatever can be written in Lisp-0 is,
   and Lisp-0 has nothing the compiler can do without (see [The C interpreter](#the-c-interpreter)).
-- **Native on macOS** — the compiler emits arm64 macOS executables as well as arm64 Linux ones, so
+* **Native on macOS** — the compiler emits arm64 macOS executables as well as arm64 Linux ones, so
   that the whole chain runs on an Apple-silicon laptop with no container and no emulator (see
   [Target and host](#target-and-host)).
 
@@ -52,15 +52,15 @@ passes, no intermediate representation, no cleverness.
 [Milestones](#milestones)):
 
 * garbage collection, macros and `eval`;
-- a standard library with persistent collections, written in the full language. Since the compiler
+* a standard library with persistent collections, written in the full language. Since the compiler
   itself stays in Lisp-0, this library is the proof that the full language is not a toy;
-- conditions and restarts, as in Common Lisp: handlers run at the point of the error, without
+* conditions and restarts, as in Common Lisp: handlers run at the point of the error, without
   unwinding the stack, and can pick a restart;
-- gradual typing: annotations are optional, checked at compile time where present, and untyped code
+* gradual typing: annotations are optional, checked at compile time where present, and untyped code
   stays valid;
-- an optimizing compiler, at which point the performance of generated code becomes an objective;
+* an optimizing compiler, at which point the performance of generated code becomes an objective;
 * true parallelism: lightweight threads and channels running on several cores;
-- simplicity and tooling in the spirit of Go: a small language, fast compiles, a formatter and a
+* simplicity and tooling in the spirit of Go: a small language, fast compiles, a formatter and a
   test runner, single static binaries;
 * datoms and a Datomic-style database, as a library.
 
@@ -68,7 +68,7 @@ passes, no intermediate representation, no cleverness.
 
 * Source compatibility with Clojure, Scheme or Common Lisp.
 * Windows, which cannot be targeted without the vendor's toolchain.
-- Any target other than ARM64 Linux and ARM64 macOS before the standard library exists.
+* Any target other than ARM64 Linux and ARM64 macOS before the standard library exists.
 * Auditing the bootstrap below the C compiler. tcc is small enough.
 
 
@@ -158,20 +158,20 @@ the compiler writes the file directly: no object files, no linker. A compiler ru
 on the command line, since Lisp-0 has no way to ask which system it runs on. Four things differ from
 Linux, and only the writer, the runtime and the emitted `syscall` sequence see them:
 
-- **Loading.** A release macOS kernel loads an arm64 executable only through dyld, and dyld stops a
+* **Loading.** A release macOS kernel loads an arm64 executable only through dyld, and dyld stops a
   current program that does not link libSystem. The file therefore names dyld (`LC_LOAD_DYLINKER`)
   and `libSystem.B.dylib` (`LC_LOAD_DYLIB`), and dyld calls its entry point (`LC_MAIN`) like a C
   `main`. It imports nothing from libSystem: its initialisers run before the entry point, and the
   runtime uses nothing else of it.
-- **The file.** A Mach-O executable replaces the ELF. A 4 GB `__PAGEZERO` is mandatory and segments
+* **The file.** A Mach-O executable replaces the ELF. A 4 GB `__PAGEZERO` is mandatory and segments
   are aligned to 16 KB. The kernel refuses a mapping that is both writable and executable, so code
   and data are in separate segments, as in the ELF.
-- **The signature.** arm64 macOS runs only signed code. An ad-hoc signature needs no certificate:
+* **The signature.** arm64 macOS runs only signed code. An ad-hoc signature needs no certificate:
   one CodeDirectory of SHA-256 hashes over 4 KB pages, at the end of `__LINKEDIT`. To stay free of
   Apple's tools the compiler writes it itself (Go does it in under 300 lines), which puts a SHA-256
   in the prelude. Stage 1 runs it under the interpreter, so its time and memory count against stage
   1, and it is written to allocate little.
-- **The system interface.** Apple supports libSystem, not the syscall interface, but the kernel
+* **The system interface.** Apple supports libSystem, not the syscall interface, but the kernel
   accepts a raw syscall from any code. Its convention differs from Linux's: the number in `x16`,
   `svc #0x80` to trap, and an error flagged in the carry bit. `syscall` keeps the meaning that
   Lisp-0 gives it, and the code generator emits the sequence for the target, returning `-errno` as
@@ -186,13 +186,13 @@ the writer.
 
 **Settled by hand-emitting a program**, on macOS 26:
 
-- The image must be position-independent (`MH_PIE`), or the kernel kills it, so dyld slides it. The
+* The image must be position-independent (`MH_PIE`), or the kernel kills it, so dyld slides it. The
   static data holds no address, so there is nothing to rebase (see
   [Code generation notes](#code-generation-notes)).
-- The writer emits the segments, `LC_LOAD_DYLINKER`, `LC_LOAD_DYLIB` of libSystem, `LC_UUID`,
+* The writer emits the segments, `LC_LOAD_DYLINKER`, `LC_LOAD_DYLIB` of libSystem, `LC_UUID`,
   `LC_BUILD_VERSION`, `LC_MAIN`, `LC_CODE_SIGNATURE` and empty symbol tables. The symbol tables are
   not needed there, but older systems were not tried.
-- dyld demands libSystem and `LC_UUID` of a program that declares a recent SDK. The writer declares
+* dyld demands libSystem and `LC_UUID` of a program that declares a recent SDK. The writer declares
   SDK 11, which is let off, and includes both all the same.
 
 ### Page size
@@ -201,10 +201,10 @@ arm64 Linux kernels are built with 4 KB, 16 KB or 64 KB pages, and distributions
 they ship. A layout that only works for 4 KB passes on most machines and fails on the rest, so the
 output must work with all three:
 
-- The ELF has two `PT_LOAD` segments: code, readable and executable, from file offset 0, and data,
+* The ELF has two `PT_LOAD` segments: code, readable and executable, from file offset 0, and data,
   readable and writable. Each has `p_vaddr ≡ p_offset (mod 64 KB)` and `p_align = 64 KB`, which
   covers 4, 16 and 64 KB kernels. A `PT_GNU_STACK` asks for a non-executable stack.
-- The runtime never hardcodes 4096. Mapping sizes and addresses are rounded to 64 KB, or to the page
+* The runtime never hardcodes 4096. Mapping sizes and addresses are rounded to 64 KB, or to the page
   size read from the auxiliary vector (`AT_PAGESZ`).
 
 macOS on Apple silicon uses 16 KB pages, the size that the 4 KB and 64 KB kernels of the reference
@@ -215,7 +215,7 @@ start-up information has no page size.
 The governing principle: two independent axes
 ---------------------------------------------
 
-- The language the compiler is **written in** is frozen. Call it Lisp-0. It never grows.
+* The language the compiler is **written in** is frozen. Call it Lisp-0. It never grows.
 * The language the compiler **accepts** grows, up to a fixed limit (see
   [Two compilers](#two-compilers)).
 
@@ -304,21 +304,21 @@ test is `t` catches what the others do not.
 
 **Left out**, and why:
 
-- *Macros.* Hardcoding nine special forms in both implementations costs less than a macro expander,
+* *Macros.* Hardcoding nine special forms in both implementations costs less than a macro expander,
   and the compiled compiler never has to run a transformer at compile time, so compile-time eval
   drops off the critical path.
-- *`quasiquote`.* It needs three more reader characters and a recursive special form on both sides.
+* *`quasiquote`.* It needs three more reader characters and a recursive special form on both sides.
   The compiler builds lists with `list` and `pair`.
 * *Booleans and a separate empty list.* See [Truthiness](#semantic-rules).
 * *A character type, and anything outside ASCII.*
-- *Bodies of several expressions.* The compiler's source never writes one: a body that does several
+* *Bodies of several expressions.* The compiler's source never writes one: a body that does several
   things is a `do`, and one way to sequence is enough.
-- *Assignment.* `set!` would be one more special form, with an error of its own for a primitive that
+* *Assignment.* `set!` would be one more special form, with an error of its own for a primitive that
   it targets, for the compiler's state alone, which vectors of one element hold as well.
-- *Parameters before a rest list, and `apply`.* A function takes a fixed number of arguments or all
+* *Parameters before a rest list, and `apply`.* A function takes a fixed number of arguments or all
   of them as one list, and the compiler never calls a function with a list of arguments.
 * *Structural equality.*
-- *Type tests for strings, bytevectors and vectors.* The compiler never needs one: what it tells
+* *Type tests for strings, bytevectors and vectors.* The compiler never needs one: what it tells
   apart are forms, which hold only pairs, symbols, integers, strings and `nil`.
 * *A loop construct.*
 
@@ -344,9 +344,9 @@ word.
 `string-set!`. A string of a length not known in advance is accumulated in a bytevector and
 converted once, by `bytes->string`. Mutation exists only in two explicit places:
 
-- bytevectors, which are mutable buffers of bytes (the assembler lays code out in one, and linking
+* bytevectors, which are mutable buffers of bytes (the assembler lays code out in one, and linking
   fills in the references in a copy of it);
-- vectors, which are mutable buffers of values (the compiler's tables are built on them and on
+* vectors, which are mutable buffers of values (the compiler's tables are built on them and on
   bytevectors, a label is a vector that assembling fills in once, and the target is in a vector of
   one element).
 
@@ -379,9 +379,9 @@ fit a fixnum is an error. In a string, `\n`, `\\` and `\"` are the only escapes.
 **Definitions.**
 
 * `def` appears only at top level. There is no internal `def`.
-- Evaluating a reference to a global variable that has no definition yet is an error. A function can
+* Evaluating a reference to a global variable that has no definition yet is an error. A function can
   therefore refer to one that is defined later.
-- `def` of a name that is already defined, a primitive's included, is an error. The runtime's
+* `def` of a name that is already defined, a primitive's included, is an error. The runtime's
   definitions of the [duals](#source-files-and-who-runs-them) are not redefinitions: in compiled
   code a dual has no other definition.
 * The bindings of a `let` do not see each other.
@@ -403,7 +403,7 @@ its range. A form that could fail in two ways therefore fails the same way on bo
 **Proper tail calls.** Lisp-0 has no loop construct, so every loop is recursion, and proper tail
 calls are part of the language.
 
-- Tail positions are: the body of a `fn`, of a `let` and of a `cond` clause; the last expression of
+* Tail positions are: the body of a `fn`, of a `let` and of a `cond` clause; the last expression of
   `do`; both branches of `if`; the last operand of `and` and `or`.
 * The interpreter's `eval` loops on tail positions instead of recursing.
 * The code generator tears down the frame and branches with `b`, not `bl`.
@@ -426,21 +426,21 @@ gives that string.
 
 **Fixnum arithmetic.**
 
-- Fixnums are 61-bit signed integers, stored as tagged 64-bit words with tag zero (the value times
+* Fixnums are 61-bit signed integers, stored as tagged 64-bit words with tag zero (the value times
   8).
-- Overflow is undefined, in `+`, `-`, `*`, `shift-left` and `quotient` (of the smallest fixnum by
+* Overflow is undefined, in `+`, `-`, `*`, `shift-left` and `quotient` (of the smallest fixnum by
   −1), and the compiler source never relies on wraparound. Both sides compute on tagged words modulo
   2⁶⁴, so an accidental overflow wraps at 61 bits in the same way on both sides, and lc1 == lc2
   cannot reveal it. The interpreter therefore has a mode in which overflow stops the program, and
   the self-compile runs in it in CI.
-- In the interpreter all of this is done on `uint64_t`, with no signed type. C leaves signed
+* In the interpreter all of this is done on `uint64_t`, with no signed type. C leaves signed
   overflow, left-shifting a negative value and `INT64_MIN / -1` undefined, and right-shifting a
   negative value and converting a word above `INT64_MAX` to `int64_t` implementation-defined. `<`
   compares with the sign bits flipped, division works on magnitudes, and arithmetic right shift is
   implemented explicitly. Nothing relies on compiler flags such as `-fwrapv`.
-- Division and remainder truncate toward zero, which matches both ARM64 `sdiv` and C99 `/` and `%`.
+* Division and remainder truncate toward zero, which matches both ARM64 `sdiv` and C99 `/` and `%`.
   Dividing by zero is an error: `sdiv` returns 0 without trapping, and in C it is undefined.
-- Shift counts must be in 0–63. `lslv` and `asrv` use the count modulo 64, and in C a shift by 64 or
+* Shift counts must be in 0–63. `lslv` and `asrv` use the count modulo 64, and in C a shift by 64 or
   more is undefined.
 
 **Errors.** Both sides check the type of every operand, every index, every argument count, division
@@ -499,13 +499,13 @@ happen is not defined and differs between the two sides. The differential corpus
 unbounded recursion and allocation fail, never where. Each side detects stack overflow in its
 cheapest way:
 
-- Compiled code has no check on calls. At start-up it maps a stack of its own for Lisp code, 8 MB
+* Compiled code has no check on calls. At start-up it maps a stack of its own for Lisp code, 8 MB
   with an inaccessible guard region of 1 MB below it. The depth then depends neither on `ulimit -s`
   nor on the kernel's stack guard gap. An overflow faults in the guard (SIGSEGV on Linux, SIGBUS on
   macOS), and a handler checks the faulting address and reports the error. The handler runs on `sp`,
   which stays on the stack that the system gave the process, so it needs no alternate stack. It
   never returns: on macOS it is also the trampoline through which the kernel calls a handler.
-- The interpreter counts its recursion depth, and its reader counts nesting, since portable C99
+* The interpreter counts its recursion depth, and its reader counts nesting, since portable C99
   offers neither guard regions nor an alternate stack.
 
 ### Primitives
@@ -531,19 +531,19 @@ functions, string comparison, buffers, hash tables, SHA-256) is Lisp-0 code in t
 **Parameters.** `b` is a bytevector, `v` a vector, `s` a string, `i` an index, `n` a fixnum and `x`
 any value:
 
-- `(bytes n)` is a new bytevector of `n` zero bytes. `(bytes-get b i)` and `(bytes-set! b i n)`,
+* `(bytes n)` is a new bytevector of `n` zero bytes. `(bytes-get b i)` and `(bytes-set! b i n)`,
   with `n` in 0–255, read and write one byte.
-- `(vector n)` is a new vector of `n` elements, each `nil`. `(vector-get v i)` and
+* `(vector n)` is a new vector of `n` elements, each `nil`. `(vector-get v i)` and
   `(vector-set! v i x)` read and write one element.
-- `(bytes->string b n)` is the string of the first `n` bytes of `b`. An `n` outside 0 to the length
+* `(bytes->string b n)` is the string of the first `n` bytes of `b`. An `n` outside 0 to the length
   of `b`, or a byte above 127 among those bytes, is `value out of range`. `(string-byte s i)` reads
   one byte of a string.
-- `(symbol s)` is the symbol named `s`. `(symbol "nil")` is no exception, as in Clojure: it is a
+* `(symbol s)` is the symbol named `s`. `(symbol "nil")` is no exception, as in Clojure: it is a
   symbol, not `nil`, and no source text reads as it. `symbol` therefore needs no special case on
   either side.
-- `(read-file s)` returns a bytevector. `(write-file s b)` and `(write stream b)`, with `stream` 1
+* `(read-file s)` returns a bytevector. `(write-file s b)` and `(write stream b)`, with `stream` 1
   for stdout or 2 for stderr, take a whole bytevector.
-- `(arguments)` lists the strings after `--`, and a byte above 127 in one of them is an error.
+* `(arguments)` lists the strings after `--`, and a byte above 127 in one of them is an error.
   `(exit n)` takes `n` in 0–255.
 * `shift-right` keeps the sign.
 
@@ -559,11 +559,11 @@ interpreter, which does not know them: only the runtime and
 [compilation into memory](#compilation-into-memory) use them, and the interpreter runs neither.
 Their set is frozen with the rest of Lisp-0. An address is a fixnum.
 
-- `(syscall number a b c d e f)` enters the system and gives what it returns, or minus the error
+* `(syscall number a b c d e f)` enters the system and gives what it returns, or minus the error
   number.
 * `(load-word address)` and `(load-byte address)` read memory.
 * `(store-byte! address n)` writes one byte, `n` in 0–255.
-- `(sync-code address length)` brings the instruction cache up to date with the bytes written to
+* `(sync-code address length)` brings the instruction cache up to date with the bytes written to
   that range.
 * `(address-of x)` is the address of a heap object.
 * `(make-symbol name)` is a new symbol, which the runtime's `symbol` interns.
@@ -581,11 +581,11 @@ Source files and who runs them
 
 The compiler's source is in three parts.
 
-- **The prelude**: Lisp-0 library code. The interpreter loads it, and the compiler compiles it into
+* **The prelude**: Lisp-0 library code. The interpreter loads it, and the compiler compiles it into
   every image. One source for both sides, so it cannot diverge.
-- **The compiler**: reader, closure conversion, code generator, assembler and ELF writer. Loaded by
+* **The compiler**: reader, closure conversion, code generator, assembler and ELF writer. Loaded by
   the interpreter, compiled into lc1.
-- **The runtime**: Lisp-0 code that uses the compile-only primitives. The interpreter never loads
+* **The runtime**: Lisp-0 code that uses the compile-only primitives. The interpreter never loads
   it. The compiler reads it as data and compiles it into every image, after the prelude. It holds
   the *duals' bodies*: the Lisp-0 implementation, over syscalls, of each system primitive and of
   `symbol`, which the interpreter implements in C, with the standard library. It defines each like
@@ -595,13 +595,13 @@ The compiler's source is in three parts.
 **The duals are the one place where two implementations of the same function are written by hand**,
 so there are as few as possible and their contracts are as narrow as possible:
 
-- `read-file` returns a whole file as a bytevector. `write-file` creates a file from a whole
+* `read-file` returns a whole file as a bytevector. `write-file` creates a file from a whole
   bytevector. `write` sends a bytevector to stdout or stderr. `arguments` returns the command-line
   arguments as a list of strings. `exit` ends the program with a status.
-- `symbol` returns the unique symbol with a given name, and `symbol-name` its name. In compiled code
+* `symbol` returns the unique symbol with a given name, and `symbol-name` its name. In compiled code
   the symbol table is a hash table over vectors, hashed by the contents of the name. The compiler
   emits `symbol-name` inline.
-- A dual succeeds completely or fails with an error from the table. It never returns an error value,
+* A dual succeeds completely or fails with an error from the table. It never returns an error value,
   so a Lisp-0 program cannot observe a failure.
 * Their test is the self-compile: if the two sides differ, lc1 and lc2 differ.
 
@@ -623,29 +623,29 @@ serves people writing Lisp belong in compiled code, never here, however little C
 
 **It is as small as it can be**: about 1,000–1,500 lines. What keeps it small:
 
-- **It only runs files.** `interpreter file... -- argument...` evaluates the top-level forms of each
+* **It only runs files.** `interpreter file... -- argument...` evaluates the top-level forms of each
   file in order and exits. It reads them all first, so that nothing runs if reading one fails. There
   is no REPL.
-- **Errors exit.** An error writes its message from the table and exits with its status. There is no
+* **Errors exit.** An error writes its message from the table and exits with its status. There is no
   recovery, so no `setjmp`.
-- **The compiler checks the source.** The interpreter leaves out the program errors that need code
+* **The compiler checks the source.** The interpreter leaves out the program errors that need code
   of their own (see [Errors](#semantic-rules)).
-- **No collector.** Nothing on the heap is freed. It grows in blocks obtained from `malloc`, so no
+* **No collector.** Nothing on the heap is freed. It grows in blocks obtained from `malloc`, so no
   host has to grant it at once, and a reference into it is an offset, never a C pointer (C99 makes
   `uintptr_t` optional). Running out is an error from the table.
-- **Frames that cannot be captured are popped.** A function whose body contains no `fn` form can
+* **Frames that cannot be captured are popped.** A function whose body contains no `fn` form can
   never capture its frames. Its call frame and its `let` frames go on a separate frame stack, which
   is reset on return and on a tail call. All other frames are on the heap. Without this, the heap
   would keep a frame for every call of the self-compile. If the self-compile still does not fit, the
   compiler's source changes, not the interpreter.
-- **No optimization.** A variable is looked up by walking the environment frames each time. If stage
+* **No optimization.** A variable is looked up by walking the environment frames each time. If stage
   1 is too slow, the compiler's source changes.
-- **A reader for Lisp-0 only**: parentheses, `'`, symbols, integers, strings and comments, with no
+* **A reader for Lisp-0 only**: parentheses, `'`, symbols, integers, strings and comments, with no
   check of the bytes, escapes and integers that Lisp-0 allows.
 * **Nine special forms and about thirty-five primitives**, of fixed arity.
-- **Nothing that Lisp-0 code can do.** No list library, no string comparison, no hash tables: these
+* **Nothing that Lisp-0 code can do.** No list library, no string comparison, no hash tables: these
   are in the prelude.
-- **Two check modes**, chosen by environment variables: one stops on fixnum overflow (see
+* **Two check modes**, chosen by environment variables: one stops on fixnum overflow (see
   [Fixnum arithmetic](#semantic-rules)), and one reports the heap's high-water mark at exit, so that
   the memory of stage 1 is watched from the first prelude functions on.
 
@@ -667,7 +667,7 @@ and vectors. Functions and the insides of symbols may differ, which no program c
 **Structure.**
 
 * Global variables live in a value slot on each symbol.
-- Local environments are frames linked to their parent, on the heap or on the frame stack.
+* Local environments are frames linked to their parent, on the heap or on the frame stack.
 * `eval` loops on tail positions (see
   [Proper tail calls](#semantic-rules)).
 * The symbol table hashes symbol names by their contents, never by address.
@@ -734,18 +734,18 @@ Object model
 
 Committed before any code generation:
 
-- **Tagged values**, shared identically by the interpreter and the runtime. The low 3 bits of a word
+* **Tagged values**, shared identically by the interpreter and the runtime. The low 3 bits of a word
   are its tag: 0 for a fixnum, so arithmetic is a bare machine operation, 1 for a pair, 2 for `nil`,
   which is the word 2, and 3 for any other heap object, whose header gives its type. Pairs are most
   of a heap that is never freed, so they have no header: `pair?` is a tag test, and a pair takes 16
   bytes rather than 24.
-- **A header word on every other heap object**: the type code in the low 8 bits and the length in
+* **A header word on every other heap object**: the type code in the low 8 bits and the length in
   the 56 above. The length counts the bytes of a string or a bytevector, and the elements of a
   vector.
-- **Layouts.** A pair is `first` and `rest`. A string or a bytevector is its header and its bytes,
+* **Layouts.** A pair is `first` and `rest`. A string or a bytevector is its header and its bytes,
   padded with zeros to 8 bytes. A vector is its header and its elements. The type codes are 1 for a
   symbol, 2 for a string, 3 for a bytevector, 4 for a vector and 5 for a function.
-- **A contiguous bump-allocated heap**: reserve a large region up front as inaccessible
+* **A contiguous bump-allocated heap**: reserve a large region up front as inaccessible
   (`PROT_NONE`), which no system counts against its memory, and make it readable and writable in
   chunks as the heap reaches them. `MAP_NORESERVE` would not do: Linux ignores it under strict
   overcommit, and macOS always. Allocating is a pointer bump and a limit check, and nothing is ever
@@ -766,35 +766,35 @@ the fixnum range.
 Code generation notes
 ---------------------
 
-- **Code is a value.** ARM64 instructions are uniform 4-byte bitfield encodings, so an instruction
+* **Code is a value.** ARM64 instructions are uniform 4-byte bitfield encodings, so an instruction
   is a fixnum that a function of the assembler gives. Code is a list of instructions, of labels,
   which mark places, of references to labels and of data, put together with `list`: no function of
   the code generator changes anything. The code is laid out in bytes once, at the end, and the
   references are filled in when the addresses are known.
-- **Tagged pointers.** A field sits at an odd offset from a tagged pointer (`first` of a pair at
+* **Tagged pointers.** A field sits at an odd offset from a tagged pointer (`first` of a pair at
   −1), which the scaled `ldr` and `str` cannot encode, so field access uses `ldur` and `stur`. The
   address of a buffer is untagged before a syscall gets it.
-- **Static data is reached PC-relatively** (`adrp` and `add`), on both targets, so code runs
+* **Static data is reached PC-relatively** (`adrp` and `add`), on both targets, so code runs
   wherever the system loads it.
-- **Branch range.** `b` and `bl` reach ±128 MB. `b.cond`, `cbz`, `cbnz` and `adr` reach only ±1 MB,
+* **Branch range.** `b` and `bl` reach ±128 MB. `b.cond`, `cbz`, `cbnz` and `adr` reach only ±1 MB,
   and `tbz`/`tbnz` only ±32 KB. Conditional branches stay within a single function. A jump to a
   distant target (a shared error handler, the runtime) is an inverted conditional branch over an
   unconditional `b`.
-- **Lookup tables** (the slots of the globals, the symbols) are open-addressing hash tables built in
+* **Lookup tables** (the slots of the globals, the symbols) are open-addressing hash tables built in
   Lisp-0 over vectors and bytevectors, keyed by the contents of names.
-- **No intermediate representation.** The generator walks the checked forms and gives the code of
+* **No intermediate representation.** The generator walks the checked forms and gives the code of
   each. A value is left in `x0`.
-- **A stack of its own for Lisp code**, addressed by `x28`, with `x29` as the frame pointer. `sp` is
+* **A stack of its own for Lisp code**, addressed by `x28`, with `x29` as the frame pointer. `sp` is
   left to the system, so a push needs no 16-byte alignment.
-- **Calls.** The caller pushes the function and the arguments. The callee pops them, which lets a
+* **Calls.** The caller pushes the function and the arguments. The callee pops them, which lets a
   tail call replace its frame with one of another size. A function that takes its arguments as a
   list gathers them into one first, so that its frame is that of one parameter.
-- **Closures** hold copies of the values they capture. The code of a function is where its closure
+* **Closures** hold copies of the values they capture. The code of a function is where its closure
   is made, and is branched over.
-- **Literals.** A string is a static object. A quoted list or symbol is built by code the first time
+* **Literals.** A string is a static object. A quoted list or symbol is built by code the first time
   it is evaluated, and kept in a slot of its own, so the static data holds no address and the
   executable runs wherever it is loaded.
-- **Inline primitives.** A call of a primitive by its name is emitted inline. Its value as a
+* **Inline primitives.** A call of a primitive by its name is emitted inline. Its value as a
   function is, for `+`, `(fn (a b) (+ a b))`, compiled like any other.
 
 
@@ -813,11 +813,11 @@ and lc1 == lc2 holds as before.
 
 **Compile-time globals.** Code in memory has globals of its own, apart from the compiler's:
 
-- Each is a cell on the heap, which code reaches by its absolute address: nothing on the heap moves.
+* Each is a cell on the heap, which code reaches by its absolute address: nothing on the heap moves.
   A cell holds the word 4 until a `def` fills it, as a slot does.
-- They start with the prelude, compiled into memory from `prelude.lisp`, which every compile reads
+* They start with the prelude, compiled into memory from `prelude.lisp`, which every compile reads
   anyway, and with the inline primitives as functions.
-- The compiler hands in its duals as values: `symbol`, `read-file`, `write-file`, `write`,
+* The compiler hands in its duals as values: `symbol`, `read-file`, `write-file`, `write`,
   `arguments` and `exit`. Sharing `symbol` keeps each symbol one: the `if` that an expander builds
   is the `if` that the checker looks for.
 
@@ -827,13 +827,13 @@ compiler's.
 
 **Placing code.**
 
-- At its first use, the compiler reserves a region of 64 MB of addresses, inaccessible, as it does
+* At its first use, the compiler reserves a region of 64 MB of addresses, inaccessible, as it does
   for the heap.
-- A piece of code goes on pages of its own, after those placed before it, rounded to 64 KB (see
+* A piece of code goes on pages of its own, after those placed before it, rounded to 64 KB (see
   [Page size](#page-size)). The compiler makes them readable and writable, copies the code in with
   `store-byte!`, makes them readable and executable, and brings the instruction cache up to date
   with `sync-code`. No code that has run is ever rewritten, and nothing placed is freed.
-- A piece is a function of no parameters. The compiler makes a closure that captures nothing, points
+* A piece is a function of no parameters. The compiler makes a closure that captures nothing, points
   its code word, at `address-of` plus 8, at the piece with `store-byte!`, and calls the closure.
 
 **The instruction cache is not left to the kernel**, which promises nothing when a page becomes
@@ -851,17 +851,17 @@ instructions themselves are allowed. The same test is still to be run on Linux.
 **What the code generator does for it.** Memory is a target of its own, beside `macos` and `linux`:
 
 * A global is the address of its cell, built with `movz` and `movk`.
-- A quoted datum or a string is the object that the reader made, by its address, and so is `t`:
+* A quoted datum or a string is the object that the reader made, by its address, and so is `t`:
   there are no literal slots and no static data.
-- The first piece holds copies of the allocation routine and of the error exits, with their
+* The first piece holds copies of the allocation routine and of the error exits, with their
   messages, and later pieces call them with `bl`: the whole region is within its reach. The stack
   overflow handler stays the compiler's, since code in memory runs on the same stack.
-- Code in memory shares the heap through its registers: x26 and x27, and x24 for the end of the
+* Code in memory shares the heap through its registers: x26 and x27, and x24 for the end of the
   reserved heap, which every executable keeps there from start-up instead of in a data slot. The
   copied allocation routine therefore needs nothing from the compiler's data.
-- The code is for the system that the compiler runs on, whatever the target: the runtime's layer for
+* The code is for the system that the compiler runs on, whatever the target: the runtime's layer for
   the system, which is compiled into the compiler, names it.
-- The generator gives the code of a piece as a value and changes nothing, so a piece can be compiled
+* The generator gives the code of a piece as a value and changes nothing, so a piece can be compiled
   in the middle of a program.
 
 Errors keep their Lisp-0 meaning: each form is checked against the compile-time globals known so
@@ -869,21 +869,21 @@ far, and an error that the checker finds or that running the code meets exits wi
 
 **Macros**, in the middle language:
 
-- A macro is a function from a whole form to its expansion, defined in the compile-time globals. The
+* A macro is a function from a whole form to its expansion, defined in the compile-time globals. The
   middle language has a form that defines a macro and one that defines a helper at compile time.
   Their names are decided with it.
-- Expansion is a pass of its own, before the checks. It takes the top-level forms in order and
+* Expansion is a pass of its own, before the checks. It takes the top-level forms in order and
   expands each in full before the next, so that a macro can be used from the form after its
   definition on. A form whose head names a macro is replaced by what the macro gives, which is
   expanded in turn. A quoted datum is left as it is.
-- The name of a macro is reserved in the program, as that of a special form is: no global, parameter
+* The name of a macro is reserved in the program, as that of a special form is: no global, parameter
   or binding takes it, so no local name hides a macro.
-- The phases are apart. An expander can call the prelude, the duals and what was defined at compile
+* The phases are apart. An expander can call the prelude, the duals and what was defined at compile
   time before it, never the program's run-time definitions. A helper needed at both times is defined
   at both.
-- Macros are not hygienic. A symbol from `make-symbol` is not interned, so it cannot clash with any
+* Macros are not hygienic. A symbol from `make-symbol` is not interned, so it cannot clash with any
   name in an expansion.
-- Building expansions with `pair` alone is heavy: backquote, whose character Lisp-0 reserves, is the
+* Building expansions with `pair` alone is heavy: backquote, whose character Lisp-0 reserves, is the
   natural next step for the middle language's reader.
 
 **`eval`**, in the second compiler, uses the same mechanism, with the program's own globals in place
@@ -949,7 +949,7 @@ All in the second compiler, in this order:
 
 ### Generation three — reach
 
-- A second backend (RISC-V under user-mode emulation), as the best available correctness audit,
+* A second backend (RISC-V under user-mode emulation), as the best available correctness audit,
   since it forces the front end and the machine model apart.
 * Separate compilation.
 * Tooling: a formatter and a test runner.
@@ -965,10 +965,10 @@ Syscalls are not FFI and need no machinery. Do those first and see how far they 
 For real C libraries:
 
 * Write an ELF loader in Lisp rather than becoming dynamically linked.
-- Generate a specialized calling stub per declared signature using the compiler's own code
+* Generate a specialized calling stub per declared signature using the compiler's own code
   generator, rather than a libffi-style runtime marshaller.
-- Restrict the supported subset to scalars and pointers: no structs by value, no variadics.
-- Foreign memory is a distinct type from Lisp objects. Copy across the boundary rather than sharing.
+* Restrict the supported subset to scalars and pointers: no structs by value, no variadics.
+* Foreign memory is a distinct type from Lisp objects. Copy across the boundary rather than sharing.
 * Callbacks need care with root scanning.
 
 Conservative stack scanning handles roots in C frames for free, which is an advantage. It makes a
@@ -980,63 +980,63 @@ the rest.
 Designs considered and rejected
 -------------------------------
 
-- **Emitting C** — self-hosting but not toolchain-independent, and it constrains tail calls.
-- **A Go interpreter** — the original plan. Values as an interface with a type switch and
+* **Emitting C** — self-hosting but not toolchain-independent, and it constrains tail calls.
+* **A Go interpreter** — the original plan. Values as an interface with a type switch and
   environments as maps are quick to write. But they give the interpreter a second object model that
   has to be kept in step with the runtime: Go's `==` compares strings by contents, map iteration
   order is randomized, and integers are 64-bit. Rebuilding a modern Go from source also means
   building a long series of older Go releases, starting from Go 1.4.
-- **Syscalls in the interpreter** — it would let the interpreter run the runtime's Lisp-0 code, with
+* **Syscalls in the interpreter** — it would let the interpreter run the runtime's Lisp-0 code, with
   no duals. But a raw syscall cannot be written in portable C99: it needs libc's `syscall` or inline
   assembly, and syscall numbers differ between architectures, so the interpreter would stop running
   on any host.
-- **A REPL and error recovery in the interpreter** — convenient, but the interpreter is only for
+* **A REPL and error recovery in the interpreter** — convenient, but the interpreter is only for
   bootstrapping, which only ever runs files. A REPL belongs in compiled code.
-- **A Mach-O with no dyld and no libSystem** — release macOS kernels load an arm64 executable only
+* **A Mach-O with no dyld and no libSystem** — release macOS kernels load an arm64 executable only
   through dyld, and dyld stops a current program that does not link libSystem. Only development
   kernels make an exception to the first.
-- **A single RWX segment in the ELF** — the simplest layout, but SELinux without `execmem` and
+* **A single RWX segment in the ELF** — the simplest layout, but SELinux without `execmem` and
   `PR_SET_MDWE` refuse a mapping that is both writable and executable, and macOS needs separate
   segments anyway.
-- **Unspecified evaluation order** — it leaves open which error a form with two faults reports, and
+* **Unspecified evaluation order** — it leaves open which error a form with two faults reports, and
   lets the compiler source depend on an order that nothing checks: both sides would likely evaluate
   left to right, and lc1 == lc2 would hold regardless.
-- **A header on pairs** — one pointer tag and one layout rule, but a pair would take 24 bytes
+* **A header on pairs** — one pointer tag and one layout rule, but a pair would take 24 bytes
   instead of 16 in a heap that is never freed.
-- **A collector or pre-resolved variables in the interpreter** — they would let the bootstrap
+* **A collector or pre-resolved variables in the interpreter** — they would let the bootstrap
   compiler grow further. Instead the bootstrap compiler stops at the middle language.
-- **Marking the duals in the source**, with a special form or a rule that a builtin wins over a
+* **Marking the duals in the source**, with a special form or a rule that a builtin wins over a
   definition of the same name — both need code in the interpreter. Keeping the duals' bodies in the
   runtime, which the interpreter never loads, needs none.
-- **Fexprs / quote-only, no special forms** — needs eval plus first-class environments, gives
+* **Fexprs / quote-only, no special forms** — needs eval plus first-class environments, gives
   dynamic scoping by default, and the compiler must still recognize `if` syntactically to emit a
   branch. Wand's result makes optimization unsound in principle.
-- **Thunk-based `if` as a plain function** — the compiler needs the special-form handler regardless,
+* **Thunk-based `if` as a plain function** — the compiler needs the special-form handler regardless,
   so it saves nothing where it matters, and it costs a closure per branch.
-- **Three distinct values `nil`, `false` and the empty list**, as in Clojure — it keeps "absent"
+* **Three distinct values `nil`, `false` and the empty list**, as in Clojure — it keeps "absent"
   apart from "empty" and from "no". A single `nil` is one kind of value fewer on both sides, and
   makes every test one comparison.
-- **Falsy empty strings and bytevectors** — it would turn every `if` from a word comparison into a
+* **Falsy empty strings and bytevectors** — it would turn every `if` from a word comparison into a
   type and count check.
-- **Moving the compiler to the full language** after the fixed point — it would let the compiler use
+* **Moving the compiler to the full language** after the fixed point — it would let the compiler use
   the language's own features, but rebuilding from source would then need a chain of older
   compilers, and lc1 == lc2 would be lost.
-- **A bootstrap compiler that accepts the full language** — it would grow with every feature, and
+* **A bootstrap compiler that accepts the full language** — it would grow with every feature, and
   stage 1 with it.
-- **Fully static typing** — Lisp-0 would have to be typeable from the first day, so the type system
+* **Fully static typing** — Lisp-0 would have to be typeable from the first day, so the type system
   would have to be designed before any code.
-- **An evaluator for macros**, written in Lisp-0 and compiled into the compiler, or the C
+* **An evaluator for macros**, written in Lisp-0 and compiled into the compiler, or the C
   interpreter's — a second evaluator whose semantics must be kept in step with the code generator's,
   while the interpreter is only for bootstrapping. Compiling into memory reuses the code generator.
-- **Expanders compiled ahead of time into the compiler**, from a file of macros given to its build —
+* **Expanders compiled ahead of time into the compiler**, from a file of macros given to its build —
   no code in memory at all, but each set of macros needs a build of the compiler of its own, and a
   program cannot bring its own macros.
-- **Having the kernel store for Lisp-0**, by `read`ing the code from a file into place and a code
+* **Having the kernel store for Lisp-0**, by `read`ing the code from a file into place and a code
   address into a closure — it saves a primitive, but writes a file for every piece, and compile-only
   primitives cost the interpreter nothing.
-- **The compiler's own globals for code in memory** — it would need the address of each of its
+* **The compiler's own globals for code in memory** — it would need the address of each of its
   slots, which no primitive gives, and a definition at compile time could overwrite one of the
   compiler's.
-- **Lazy evaluation** — breaks the no-GC bump allocator by allocating a thunk per argument, and
+* **Lazy evaluation** — breaks the no-GC bump allocator by allocating a thunk per argument, and
   unsequenced effects are fatal for a code generator that appends bytes in order. Laziness belongs
   in the target language as `delay`/`force`.

@@ -37,8 +37,8 @@ tcc of the system instead, and `make test COMPILERS=gcc` goes without tcc.
 Compiling
 ---------
 
-`make compiler` builds `build/lc` for the system it runs on. `compiler/build` compiles a program with
-it, putting the library and the runtime before the program's own files:
+`make compiler` builds `build/lc` for the system it runs on. `compiler/build` compiles a program
+with it, putting the library and the runtime before the program's own files:
 
 ```shell
 compiler/build -c build/lc macos hello hello.lisp

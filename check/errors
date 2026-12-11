@@ -63,6 +63,8 @@ END
     for source in ')' 'a)' '(' '(a (b)' "'" "(')" "a '"; do
         expect 16 'unbalanced form' read "$source"
     done
+    # shellcheck disable=SC1003
+    # The backslashes belong to the Lisp-0 sources, which are in single quotes on purpose.
     for source in '(a "b)' '"' '"abc\' '"abc\"'; do
         expect 13 'unterminated string' read "$source"
     done
