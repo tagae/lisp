@@ -1,8 +1,6 @@
 .PHONY: \
 	interpreter \
 	compiler \
-	plugin \
-	check-plugin \
 	format \
 	check-format \
 	lint \
@@ -47,7 +45,7 @@ eval_checks := $(COMPILERS:%=build/%/check-eval)
 CLANG_FORMAT ?= $(or $(shell xcrun --find clang-format 2>/dev/null),clang-format)
 formatted := $(interpreter_sources) $(interpreter_headers) $(wildcard check/*.c check/*.h)
 # The scripts that shfmt finds by their shebang, and those that are only sourced, which have none.
-shell_scripts = $(shell shfmt -f check compiler docs tools) check/messages tools/intellij/ide
+shell_scripts = $(shell shfmt -f check compiler docs tools) check/messages
 
 interpreter: $(interpreters)
 
@@ -91,14 +89,6 @@ build/%/check-eval: check/eval.c check/print.c check/print.h $(library_sources) 
 		$(interpreter_headers)
 	mkdir -p $(dir $@)
 	$(cc) $(CFLAGS) -o $@ check/eval.c check/print.c $(library_sources)
-
-# The IntelliJ plugin is built against an IDE that is installed (see tools/intellij/ide), which
-# `make test` does not need, so it leaves the plugin and its check out.
-plugin:
-	tools/intellij/build
-
-check-plugin:
-	check/intellij
 
 format:
 	$(CLANG_FORMAT) -i $(formatted)
