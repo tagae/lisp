@@ -646,7 +646,7 @@ serves people writing Lisp belong in compiled code, never here, however little C
   1 is too slow, the compiler's source changes.
 * **A reader for Lisp-0 only**: parentheses, `'`, symbols, integers, strings and comments, with no
   check of the bytes, escapes and integers that Lisp-0 allows.
-* **Nine special forms and about thirty-five primitives**, of fixed arity.
+* **Eight special forms and about thirty-five primitives**, of fixed arity.
 * **Nothing that Lisp-0 code can do.** No list library, no string comparison, no hash tables: these
   are in the prelude.
 * **Two check modes**, chosen by environment variables: one stops on fixnum overflow (see
