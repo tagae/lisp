@@ -1,6 +1,6 @@
 ; Writes an arm64 macOS executable to the path that is the first argument, by hand: it writes
-; `Hello` three times and exits with status 7. Loaded after the prelude, the assembler and the
-; Mach-O writer.
+; `Hello` three times and exits with status 7. Loaded after the prelude, the assembler, the
+; instructions of ARM64 and the Mach-O writer.
 ;
 ; It is small, but needs what any program does: code that reads and writes its data, a loop, a
 ; forward branch, and system calls, whose number goes in x16.

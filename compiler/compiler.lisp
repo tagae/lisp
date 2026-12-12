@@ -6,6 +6,16 @@
 ; A program is made of the prelude, the runtime of the system, the runtime and then its own files.
 ; The compiler finds what is wrong in a source and reports it as running the program would, before
 ; it writes anything.
+;
+; The code that it generates is the architecture's, in the directory of its name, which the build
+; chose (see build). Of that directory this file uses `begin-program!`, `generate-top-level`,
+; `emit-start-up`, `emit-exit` and `emit-routines`; the writers of executables use `elf-machine`,
+; and `link` uses `reference-bits`.
+
+; The system to compile for, which the code of an architecture may differ on.
+(def target-system (vector 1)) ; A cell: `macos` or `linux`.
+(def macos? (fn () (identical? (vector-get target-system 0) 'macos)))
+(def per-system (fn (macos linux) (if (macos?) macos linux)))
 
 (def parameter-names '(a b c))
 

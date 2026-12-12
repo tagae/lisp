@@ -7,17 +7,33 @@
 #   and runs them. It is how the compiler is made in the first place.
 # - A compiler, -c, that was already made runs on its own.
 #
-# Every program starts with the prelude and the runtime of the system, which come before its own
-# sources. The output is not made executable.
+# The compiler generates the code of one architecture, whose files are those that compiler/files
+# names under `arch/`, in the directory of the architecture's name. It is the host's, unless -a
+# gives another: the interpreter makes a compiler for any architecture, but a compiler that was made
+# already can only be asked for its own.
 #
-# Usage: compiler/build -i INTERPRETER|-c COMPILER SYSTEM OUTPUT [SOURCE...]
+# Every program starts with the prelude and the runtime of the system, which come before its own
+# sources. The runtime of a system is the architecture's, since its system calls are. The output is
+# not made executable.
+#
+# Usage: compiler/build [-a ARCH] -i INTERPRETER|-c COMPILER SYSTEM OUTPUT [SOURCE...]
 
 set -o errexit -o nounset
 
 usage() {
-    echo "Usage: $0 -i INTERPRETER|-c COMPILER SYSTEM OUTPUT [SOURCE...]" >&2
+    echo "Usage: $0 [-a ARCH] -i INTERPRETER|-c COMPILER SYSTEM OUTPUT [SOURCE...]" >&2
     exit 2
 }
+
+# The host's architecture, which Linux calls aarch64 where the directory is arm64.
+arch=$(uname -m)
+if [ "${1-}" = -a ]; then
+    [ $# -ge 2 ] || usage
+    arch=$2
+    shift 2
+fi
+[ "$arch" != aarch64 ] || arch=arm64
+
 [ $# -ge 4 ] || usage
 case $1 in
 -i | -c) ;;
@@ -31,10 +47,18 @@ shift 4
 
 dir=$(cd "${0%/*}" && pwd)
 
+[ -d "$dir/$arch" ] || {
+    echo "$0: no code for the architecture $arch" >&2
+    exit 2
+}
+
 # The sources are loaded as they are; the compiler as a program leaves the prelude to the runtime.
 loaded=
 own=
 while read -r name; do
+    case $name in
+    arch/*) name=$arch/${name#arch/} ;;
+    esac
     loaded="$loaded $dir/$name.lisp"
     [ "$name" = prelude ] || own="$own $dir/$name.lisp"
 done <"$dir/files"
@@ -45,4 +69,4 @@ done <"$dir/files"
 [ "$mode" = -i ] || loaded=
 # shellcheck disable=SC2086
 exec "$tool" $loaded -- "$system" "$output" \
-    "$dir/prelude.lisp" "$dir/runtime-$system.lisp" "$dir/runtime.lisp" "$@"
+    "$dir/prelude.lisp" "$dir/$arch/runtime-$system.lisp" "$dir/runtime.lisp" "$@"

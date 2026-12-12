@@ -1,6 +1,6 @@
 ; The code generator: a straight walk of checked forms that gives the ARM64 code of each, as a
-; fragment (see assembler.lisp). No intermediate representation, nothing is optimized, and nothing
-; changes as it goes.
+; fragment (see ../assembler.lisp). No intermediate representation, nothing is optimized, and
+; nothing changes as it goes.
 ;
 ; Registers:
 ;

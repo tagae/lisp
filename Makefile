@@ -60,14 +60,15 @@ $(TCC): tools/tcc
 	tools/tcc $(tcc_prefix)
 endif
 
-# The compiler, built from source for the system that this runs on, which must be arm64 macOS or
-# arm64 Linux. The interpreter loads and runs its sources, which compiler/files lists in order.
+# The compiler, built from source for the system and the architecture that this runs on, which must
+# be arm64 macOS or arm64 Linux. The interpreter loads and runs its sources, which compiler/files
+# lists in order.
 system := $(if $(filter Darwin,$(shell uname -s)),macos,linux)
 builder := build/$(firstword $(COMPILERS))/interpreter
 
 compiler: build/lc
 
-build/lc: $(builder) $(wildcard compiler/*.lisp) compiler/files compiler/build
+build/lc: $(builder) $(wildcard compiler/*.lisp compiler/*/*.lisp) compiler/files compiler/build
 	compiler/build -i $(builder) $(system) $@
 	chmod +x $@
 

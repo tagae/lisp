@@ -1,5 +1,5 @@
-; The ELF writer: a static executable for arm64 Linux, from an assembly. No object files, no
-; sections, no interpreter and no libraries.
+; The ELF writer: a static executable for Linux, from an assembly. No object files, no sections, no
+; interpreter and no libraries. The machine that it is for is the architecture's: `elf-machine`.
 ;
 ; Two segments are loaded: the headers and the code, readable and executable, from the start of the
 ; file, and the data, readable and writable. Each is aligned to 64 KB, in the file as in memory,
@@ -22,7 +22,7 @@
           1 ; version 1.
           (bytes 9)
           (little-16 2) ; An executable
-          (little-16 183) ; for arm64.
+          (little-16 elf-machine) ; for this machine.
           (little-32 1)
           (little-64 entry)
           (little-64 elf-header-length) ; Where the program headers are.

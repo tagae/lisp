@@ -3,15 +3,16 @@
 # Checks the compiler, with every build of the interpreter that it is given.
 #
 # - Each build must make the same compiler, lc1, with fixnum overflow checked and within a budget
-#   of memory. Nothing is freed while lc1 is made, so the compiler must not outgrow its budget.
+#   of memory, for each architecture and each of the systems that it has. Nothing is freed while lc1
+#   is made, so the compiler must not outgrow its budget.
 # - lc1 compiles itself into lc2, and lc2 into lc3, elsewhere and with another environment. All
 #   three must be the same.
 # - The examples of the specifications in check/lisp0 (see check/examples), programs and errors must
 #   behave as they do under the interpreter. A source that is wrong in itself fails to compile, with
 #   what running it gives.
 #
-# The chain is checked for the system that this runs on, which must be arm64 macOS or arm64 Linux.
-# On another host, only that each build makes the same compiler for both.
+# The chain is checked for the system and the architecture that this runs on, which must be arm64
+# macOS or arm64 Linux. On another host, only that each build makes the same compiler for all.
 #
 # Usage, from the repository root: check/compiler build/<compiler>/interpreter... (`make test`)
 # It names each case as it runs, unless CHECK_QUIET is not empty, as `make test` has it by default.
@@ -46,29 +47,37 @@ fail() {
 }
 
 case "$(uname -s) $(uname -m)" in
-'Darwin arm64') target=macos ;;
-'Linux aarch64') target=linux ;;
-*) target= ;;
+'Darwin arm64') host_arch=arm64 target=macos ;;
+'Linux aarch64') host_arch=arm64 target=linux ;;
+*)
+    host_arch=
+    target=
+    ;;
 esac
 
 # The most that the heap of the interpreter may hold as it makes lc1: 32 MiB.
 budget=33554432
 
-for system in macos linux; do
-    count=0
-    for interpreter; do
-        count=$((count + 1))
-        begin "make lc1 for $system with $interpreter"
-        if ! INTERPRETER_CHECK_OVERFLOW=1 INTERPRETER_REPORT_HEAP=1 \
-            "$root/compiler/build" -i "$interpreter" $system "$work/$system-$count" 2>"$work/stage1"; then
-            cat "$work/stage1"
-            exit 1
-        fi
-        heap=$(sed -n 's/^heap: \([0-9]*\) bytes$/\1/p' "$work/stage1")
-        [ "$heap" -le $budget ] ||
-            fail "$interpreter: making lc1 for $system takes $heap bytes, over $budget"
-        cmp -s "$work/$system-1" "$work/$system-$count" ||
-            fail "$interpreter: its compiler for $system differs from that of $1"
+for directory in compiler/*/; do
+    arch=$(basename "$directory")
+    for system in macos linux; do
+        [ -f "compiler/$arch/runtime-$system.lisp" ] || continue
+        count=0
+        for interpreter; do
+            count=$((count + 1))
+            begin "make lc1 for $arch $system with $interpreter"
+            if ! INTERPRETER_CHECK_OVERFLOW=1 INTERPRETER_REPORT_HEAP=1 \
+                "$root/compiler/build" -a "$arch" -i "$interpreter" $system \
+                "$work/$arch-$system-$count" 2>"$work/stage1"; then
+                cat "$work/stage1"
+                exit 1
+            fi
+            heap=$(sed -n 's/^heap: \([0-9]*\) bytes$/\1/p' "$work/stage1")
+            [ "$heap" -le $budget ] ||
+                fail "$interpreter: making lc1 for $arch $system takes $heap bytes, over $budget"
+            cmp -s "$work/$arch-$system-1" "$work/$arch-$system-$count" ||
+                fail "$interpreter: its compiler for $arch $system differs from that of $1"
+        done
     done
 done
 
@@ -77,7 +86,7 @@ done
     exit
 }
 
-lc1=$work/$target-1
+lc1=$work/$host_arch-$target-1
 chmod +x "$lc1"
 begin 'lc1 compiles itself into lc2'
 limited "$root/compiler/build" -c "$lc1" $target "$work/lc2" || {
@@ -132,8 +141,12 @@ for source in check/lisp0/*.lisp; do
     expect_program "$root/check/library.lisp" "$root/$source"
 done
 expect_program "$root/check/library.lisp" "$root/check/prelude.lisp"
-expect_program "$root/check/library.lisp" "$root/compiler/assembler.lisp" \
-    "$root/check/assembler.lisp"
+for directory in compiler/*/; do
+    arch=$(basename "$directory")
+    expect_program "$root/check/library.lisp" "$root/compiler/assembler.lisp" \
+        "$root/compiler/$arch/instructions.lisp" "$root/check/assembler.lisp" \
+        "$root/check/$arch/instructions.lisp"
+done
 
 # expect_failure STATUS SOURCE: compiling fails so, or else running does.
 expect_failure() {

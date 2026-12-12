@@ -1,9 +1,9 @@
 #!/bin/sh
 
 # Checks the executables that the compiler's writers make, with every build of the interpreter that
-# it is given. All the builds must make the same bytes. Each executable is run where it can be: the
-# Mach-O on arm64 macOS, where Apple's own tool also checks its signature, and the ELF on arm64
-# Linux.
+# it is given: those that each architecture writes by hand, in check/<architecture>. All the builds
+# must make the same bytes. Each executable is run where it can be: the Mach-O on arm64 macOS, where
+# Apple's own tool also checks its signature, and the ELF on arm64 Linux.
 #
 # Usage, from the repository root: check/executables build/<compiler>/interpreter... (`make test`)
 
@@ -34,29 +34,34 @@ run() {
     fi
 }
 
-for format in macho elf; do
-    count=0
-    for interpreter; do
-        count=$((count + 1))
-        "$interpreter" compiler/prelude.lisp compiler/assembler.lisp compiler/$format.lisp \
-            check/hello-$format.lisp -- "$work/$format-$count"
-        if ! cmp -s "$work/$format-1" "$work/$format-$count"; then
-            echo "$interpreter: its $format differs from that of $1"
-            failed=yes
-        fi
+for directory in compiler/*/; do
+    arch=$(basename "$directory")
+    for format in macho elf; do
+        [ -f "check/$arch/hello-$format.lisp" ] || continue
+        count=0
+        for interpreter; do
+            count=$((count + 1))
+            "$interpreter" compiler/prelude.lisp compiler/assembler.lisp \
+                "compiler/$arch/instructions.lisp" "compiler/$format.lisp" \
+                "check/$arch/hello-$format.lisp" -- "$work/$arch-$format-$count"
+            if ! cmp -s "$work/$arch-$format-1" "$work/$arch-$format-$count"; then
+                echo "$interpreter: its $arch $format differs from that of $1"
+                failed=yes
+            fi
+        done
     done
 done
 
 case $host in
 'Darwin arm64')
-    run "$work/macho-1"
-    if ! output=$(codesign --verify --strict "$work/macho-1" 2>&1); then
+    run "$work/arm64-macho-1"
+    if ! output=$(codesign --verify --strict "$work/arm64-macho-1" 2>&1); then
         echo "the signature of the Mach-O: $output"
         failed=yes
     fi
     ;;
 'Linux aarch64')
-    run "$work/elf-1"
+    run "$work/arm64-elf-1"
     ;;
 esac
 

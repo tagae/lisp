@@ -7,8 +7,6 @@
 ; overflow. The heap is 4 GB of addresses that cost nothing until they are used, made usable 16 MB
 ; at a time as allocation reaches them. Nothing is freed.
 
-(def target-system (vector 1)) ; A cell: `macos` or `linux`.
-
 ; Words of the data.
 (def argument-count-slot (label))
 (def argument-vector-slot (label))
@@ -20,9 +18,6 @@
 (def stack-size 0x800000)
 (def guard-size 0x100000)
 (def heap-size 0x100000000)
-
-(def macos? (fn () (identical? (vector-get target-system 0) 'macos)))
-(def per-system (fn (macos linux) (if (macos?) macos linux)))
 
 ; The system calls. Their numbers differ, and how the system is entered.
 

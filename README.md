@@ -12,6 +12,8 @@ Layout
 
 * `interpreter/`: the bootstrap interpreter for Lisp-0, in strict C99
 * `compiler/`: the compiler, its library and the runtime of its executables, in Lisp-0
+* `compiler/arm64/`: what is specific to ARM64: the instructions, the code generator and the
+  start-up and system calls of the executables
 * `check/`: the checks that `make test` runs, among them the specifications of Lisp-0 in
   `check/lisp0`
 * `tools/`: `tcc`, which builds the C compiler of that name from source, and `emacs/lisp0-mode.el`,
@@ -38,9 +40,12 @@ tcc of the system instead, and `make test COMPILERS=gcc` goes without tcc.
 Compiling
 ---------
 
-`make compiler` builds `build/lc` for the system it runs on. `compiler/build` compiles a program
-with it, putting the library and the runtime before the program's own files:
+`make compiler` builds `build/lc` for the system and the architecture it runs on. `compiler/build`
+compiles a program with it, putting the library and the runtime before the program's own files:
 
 ```shell
 compiler/build -c build/lc macos hello hello.lisp
 ```
+
+`compiler/build -a ARCH` chooses another architecture, one of the directories of `compiler/`, to
+make a compiler for it with the interpreter.

@@ -1,10 +1,11 @@
 prelude
 assembler
+arch/instructions
 macho
 elf
 reader
 check
-code
-primitives
-start
+arch/code
+arch/primitives
+arch/start
 compiler

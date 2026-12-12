@@ -1,8 +1,8 @@
 ; Writes an arm64 Linux executable to the path that is the first argument, by hand: it writes
-; `Hello` three times and exits with status 7. Loaded after the prelude, the assembler and the ELF
-; writer.
+; `Hello` three times and exits with status 7. Loaded after the prelude, the assembler, the
+; instructions of ARM64 and the ELF writer.
 ;
-; It is check/hello-macho.lisp with the system calls of Linux: the number goes in x8.
+; It is check/arm64/hello-macho.lisp with the system calls of Linux: the number goes in x8.
 
 (def message (label))
 (def again (label))

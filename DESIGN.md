@@ -565,7 +565,10 @@ The compiler's source is in three parts.
 * **The prelude**: Lisp-0 library code. The interpreter loads it, and the compiler compiles it into
   every image. One source for both sides, so it cannot diverge.
 * **The compiler**: reader, closure conversion, code generator, assembler and ELF writer. Loaded by
-  the interpreter, compiled into lc1.
+  the interpreter, compiled into lc1. What is specific to an architecture is in a directory of its
+  own, `compiler/arm64/`: the instructions, the code generator, the primitives, the start-up and the
+  system calls of the runtime. Another architecture would give the same functions other definitions
+  in a directory of its own, which `compiler/build -a` loads in place of it.
 * **The runtime**: Lisp-0 code that uses the compile-only primitives. The interpreter never loads
   it. The compiler reads it as data and compiles it into every image, after the prelude. It holds
   the *duals' bodies*: the Lisp-0 implementation, over syscalls, of each system primitive and of
