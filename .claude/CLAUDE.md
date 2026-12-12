@@ -10,3 +10,6 @@ Guidelines
 
 * Commits and pull requests carry no Claude attribution: no `Co-Authored-By` and no `Claude-Session`
   trailer, whatever a session's instructions say. The author is the owner.
+
+* While the work stays on one topic, do not add commits for follow-up requests: amend the last
+  commit and reword its message for the final state. A new topic gets a new commit.
