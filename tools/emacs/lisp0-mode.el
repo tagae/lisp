@@ -1,6 +1,6 @@
 ;;; lisp0-mode.el --- Major mode for Lisp-0  -*- lexical-binding: t -*-
 
-;; Package-Requires: ((emacs "29.1"))
+;; Package-Requires: ((emacs "29.1") (paredit "0"))
 
 ;;; Commentary:
 
@@ -8,6 +8,9 @@
 ;; `lisp-data-mode' and follows the syntax of interpreter/lexer.h, which is stricter than any other
 ;; Lisp's: it flags what the lexer rejects (see "Lexical errors" below). It indents as the sources
 ;; do, and leaves single-semicolon comments, which are the only kind there is, with the code.
+;;
+;; Structural editing is paredit's, which the mode turns on, with comments that start with a single
+;; semicolon.
 ;;
 ;; Emacs gives `.lisp' to Common Lisp, so the mode maps no file by itself. To use it for the files
 ;; of a checkout, add this to the init file:
@@ -19,6 +22,7 @@
 ;;; Code:
 
 (require 'lisp-mode)
+(require 'paredit)
 
 
 ;;; Names
@@ -172,7 +176,11 @@ A comment alone on its line goes with the code around it, any other at
               fill-column 100
               font-lock-defaults '(lisp0-font-lock-keywords)
               font-lock-multiline t
-              imenu-generic-expression lisp0-imenu-expression))
+              imenu-generic-expression lisp0-imenu-expression
+              paredit-comment-prefix-toplevel "; "
+              paredit-comment-prefix-code "; "
+              paredit-comment-prefix-margin "; ")
+  (paredit-mode 1))
 
 (provide 'lisp0-mode)
 
