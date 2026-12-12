@@ -15,8 +15,8 @@
 ; The signature is ad hoc, which needs no certificate: a hash of each 4 KB of the file up to where
 ; the signature starts. Nothing in the file depends on the time, the path or the machine.
 
-(def macho-base 0x100000000)
-(def macho-page 0x4000)
+(def mach-o-base 0x100000000)
+(def mach-o-page 0x4000)
 (def signature-page 4096)
 (def signature-identifier "lisp")
 ; Magic, version and the like of a code directory: the length of its fixed part.
@@ -33,10 +33,10 @@
 ; Where everything is, as a vector of the offset of the code in the file, its length, the length of
 ; __TEXT, the length of the data, the length of __DATA, the offset of __LINKEDIT and the length of
 ; the signature.
-(def macho-layout
+(def mach-o-layout
   (fn (code-offset code-length data-length)
-    (let ((text (align-up (+ code-offset code-length) macho-page))
-          (data (align-up (if (< 0 data-length) data-length 1) macho-page)))
+    (let ((text (align-up (+ code-offset code-length) mach-o-page))
+          (data (align-up (if (< 0 data-length) data-length 1) mach-o-page)))
       (list->vector (list code-offset
                           code-length
                           text
@@ -98,25 +98,25 @@
   (fn (layout)
     (let ((text (text-length-of layout))
           (linkedit (linkedit-of layout)))
-      (list (segment "__PAGEZERO" 0 macho-base 0 0 no-access 0)
-            (segment "__TEXT" macho-base text 0 text read-execute 1)
+      (list (segment "__PAGEZERO" 0 mach-o-base 0 0 no-access 0)
+            (segment "__TEXT" mach-o-base text 0 text read-execute 1)
             (section "__text" "__TEXT"
-                     (+ macho-base (code-offset-of layout))
+                     (+ mach-o-base (code-offset-of layout))
                      (code-length-of layout)
                      (code-offset-of layout)
                      2
                      0x80000400) ; Instructions, and nothing else.
-            (segment "__DATA" (+ macho-base text) (data-segment-of layout)
+            (segment "__DATA" (+ mach-o-base text) (data-segment-of layout)
                      text (data-segment-of layout) read-write 1)
             (section "__data" "__DATA"
-                     (+ macho-base text)
+                     (+ mach-o-base text)
                      (data-length-of layout)
                      text
                      3
                      0)
             (segment "__LINKEDIT"
-                     (+ macho-base linkedit)
-                     (align-up (signature-length-of layout) macho-page)
+                     (+ mach-o-base linkedit)
+                     (align-up (signature-length-of layout) mach-o-page)
                      linkedit
                      (signature-length-of layout)
                      read-only
@@ -253,17 +253,17 @@
             (page-hashes file 0 nil)))))
 
 ; The executable of an assembly, as a bytevector.
-(def macho-executable
+(def mach-o-executable
   (fn (assembly)
     (let ((data (assembly-data assembly))
-          (commands-length (bytes-length (binary->bytes (load-commands (macho-layout 0 0 0))))))
-      (let ((layout (macho-layout (align-up (+ 32 commands-length) 16)
-                                  (bytes-length (assembly-code assembly))
-                                  (bytes-length data))))
+          (commands-length (bytes-length (binary->bytes (load-commands (mach-o-layout 0 0 0))))))
+      (let ((layout (mach-o-layout (align-up (+ 32 commands-length) 16)
+                                   (bytes-length (assembly-code assembly))
+                                   (bytes-length data))))
         (let ((headers (binary->bytes (list (header commands-length) (load-commands layout))))
               (code (link assembly
-                          (+ macho-base (code-offset-of layout))
-                          (+ macho-base (text-length-of layout)))))
+                          (+ mach-o-base (code-offset-of layout))
+                          (+ mach-o-base (text-length-of layout)))))
           (let ((signed (binary->bytes
                           (list (padded headers (code-offset-of layout))
                                 (padded code (- (text-length-of layout) (code-offset-of layout)))

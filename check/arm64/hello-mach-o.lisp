@@ -31,4 +31,4 @@
         (movz 16 1 0)           ; exit
         (supervisor-call 0x80)))
 
-(write-file (first (arguments)) (macho-executable (assemble program)))
+(write-file (first (arguments)) (mach-o-executable (assemble program)))

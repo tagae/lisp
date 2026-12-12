@@ -1,7 +1,7 @@
 prelude
 assembler
 arch/instructions
-macho
+mach-o
 elf
 reader
 check

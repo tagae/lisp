@@ -40,7 +40,7 @@
                                       (map generate-top-level program)
                                       (emit-exit)
                                       (emit-routines)))))
-        (if (macos?) (macho-executable assembly) (elf-executable assembly))))))
+        (if (macos?) (mach-o-executable assembly) (elf-executable assembly))))))
 
 (def read-files
   (fn (paths forms)

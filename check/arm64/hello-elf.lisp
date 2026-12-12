@@ -2,7 +2,7 @@
 ; `Hello` three times and exits with status 7. Loaded after the prelude, the assembler, the
 ; instructions of ARM64 and the ELF writer.
 ;
-; It is check/arm64/hello-macho.lisp with the system calls of Linux: the number goes in x8.
+; It is check/arm64/hello-mach-o.lisp with the system calls of Linux: the number goes in x8.
 
 (def message (label))
 (def again (label))

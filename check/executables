@@ -36,7 +36,7 @@ run() {
 
 for directory in compiler/*/; do
     arch=$(basename "$directory")
-    for format in macho elf; do
+    for format in mach-o elf; do
         [ -f "check/$arch/hello-$format.lisp" ] || continue
         count=0
         for interpreter; do
@@ -54,8 +54,8 @@ done
 
 case $host in
 'Darwin arm64')
-    run "$work/arm64-macho-1"
-    if ! output=$(codesign --verify --strict "$work/arm64-macho-1" 2>&1); then
+    run "$work/arm64-mach-o-1"
+    if ! output=$(codesign --verify --strict "$work/arm64-mach-o-1" 2>&1); then
         echo "the signature of the Mach-O: $output"
         failed=yes
     fi
