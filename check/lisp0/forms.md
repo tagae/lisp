@@ -131,8 +131,9 @@ x                   ; => global
 let
 ---
 
-`let` evaluates its bindings in order, then its body. The bindings do not see each other: `y` below
-is bound to the global `x`.
+`let` is the application of a `fn`: `(let ((name value) ...) body ...)` is
+`((fn (name ...) body ...) value ...)`. It therefore evaluates its values in order, then its body,
+and the bindings do not see each other: `y` below is bound to the global `x`.
 
 ```lisp
 (let ((a 1)) a 2)           ; => 2

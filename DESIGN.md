@@ -127,8 +127,8 @@ the bracket syntax that it mirrors (see [generation one](#generation-one--the-tw
 function takes one argument, the list of the operands of a call, and its parameters are a pattern of
 that list. A name takes the whole value, and a list or a vector of patterns takes a list or a vector
 apart, element by element, as in `(fn ((x1 y1) [x2 y2]) ...)`. A Lisp-0 `fn` is the case of a name
-or a list of names, so it keeps its meaning. `let` takes the same patterns: `((fn (p) body) x)` is
-`(let ((p x)) body)`.
+or a list of names, so it keeps its meaning. A `let` is the application of a `fn`, so its bindings
+take the same patterns.
 
 * A pattern is strict, as Lisp-0's arity is: a value of another type or length is an error, where
   JavaScript gives `undefined` for a missing element and ignores one too many. A function's
@@ -385,7 +385,8 @@ fit a fixnum is an error. In a string, `\n`, `\\` and `\"` are the only escapes.
 * `def` of a name that is already defined, a primitive's included, is an error. The runtime's
   definitions of the [duals](#source-files-and-who-runs-them) are not redefinitions: in compiled
   code a dual has no other definition.
-* The bindings of a `let` do not see each other.
+* A `let` is the application of a `fn`: `(let ((name value) ...) body ...)` is
+  `((fn (name ...) body ...) value ...)`, so its bindings do not see each other.
 
 This keeps closure conversion a flat copy of captured values, with no assignment conversion and no
 letrec. Local recursive helpers are written as top-level definitions. The middle language adds local
@@ -397,15 +398,15 @@ another number is an error. One whose parameters are a name takes any number of 
 Primitives have a fixed number: `+` takes two operands.
 
 **Evaluation order is left to right.** A call evaluates its operator, then its operands, then checks
-that the operator is a function and the number of arguments. A `let` evaluates its bindings in
-order, then its body. A primitive checks its operands from left to right, the type of each before
-its range. A form that could fail in two ways therefore fails the same way on both sides.
+that the operator is a function and the number of arguments. A primitive checks its operands from
+left to right, the type of each before its range. A form that could fail in two ways therefore fails
+the same way on both sides.
 
 **Proper tail calls.** Lisp-0 has no loop construct, so every loop is recursion, and proper tail
 calls are part of the language.
 
-* Tail positions are: the last expression of the body of a `fn`, of a `let` and of a `cond` clause;
-  both branches of `if`; the last operand of `and` and `or`.
+* Tail positions are: the last expression of the body of a `fn` and of a `cond` clause; both
+  branches of `if`; the last operand of `and` and `or`.
 * The interpreter's `eval` loops on tail positions instead of recursing.
 * The code generator tears down the frame and branches with `b`, not `bl`.
 
@@ -1014,6 +1015,10 @@ Designs considered and rejected
 * **Fexprs / quote-only, no special forms** — needs eval plus first-class environments, gives
   dynamic scoping by default, and the compiler must still recognize `if` syntactically to emit a
   branch. Wand's result makes optimization unsound in principle.
+* **`let` compiled as the call of a `fn`**, or no `let` at all — it is one in meaning, but as a call
+  it would make a closure for every `let` in a heap that is never freed, and a function with a `let`
+  would lose the interpreter's frame stack. Recognising `((fn ...) ...)` on both sides costs as much
+  as the form.
 * **Thunk-based `if` as a plain function** — the compiler needs the special-form handler regardless,
   so it saves nothing where it matters, and it costs a closure per branch.
 * **Three distinct values `nil`, `false` and the empty list**, as in Clojure — it keeps "absent"
