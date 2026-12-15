@@ -122,10 +122,29 @@ owns, on proper tail calls, on conditions and restarts, and on true parallelism 
 [Generation two](#generation-two--the-larger-features)). A continuation-passing transform makes a
 closure for each call that is not in tail position, which only a heap that is collected can afford.
 
-**Destructuring**, as in JavaScript (`const [x, y] = point`): should a binding be able to take a
-value apart by its shape? It will make more sense if and when vectors and maps get a syntax of their
-own, which a pattern would mirror (see the richer syntax of
-[generation one](#generation-one--the-two-languages)).
+**Destructuring**, as in JavaScript (`const [x, y] = point`), is left to the second compiler, with
+the bracket syntax that it mirrors (see [generation one](#generation-one--the-two-languages)). A
+function takes one argument, the list of the operands of a call, and its parameters are a pattern of
+that list. A name takes the whole value, and a list or a vector of patterns takes a list or a vector
+apart, element by element, as in `(fn ((x1 y1) [x2 y2]) ...)`. A Lisp-0 `fn` is the case of a name
+or a list of names, so it keeps its meaning. `let` takes the same patterns: `((fn (p) body) x)` is
+`(let ((p x)) body)`.
+
+* A pattern is strict, as Lisp-0's arity is: a value of another type or length is an error, where
+  JavaScript gives `undefined` for a missing element and ignores one too many. A function's
+  parameters are therefore written in parentheses: `(fn [a b] ...)` takes a vector, which only
+  `(apply f v)` passes.
+* A rest is written `(a b & rest)`, with the `&` that Lisp-0 reserves. `(a . rest)` cannot be: `.`
+  is a symbol character, so in Lisp-0 that is a function of three parameters.
+* No name is repeated anywhere in a pattern.
+* A mismatch is an error, never a choice between clauses: a form that chooses a clause by matching
+  is a form of its own. Clojure's `(fn ([x] ...) ([x y] ...))` reads here as one nested pattern.
+* The list of the operands is made only when a name takes it whole. Otherwise a call passes its
+  operands as it does now, and the parts of an argument are taken without allocating.
+
+Not in the middle language: a macro cannot take the name `fn`, so the bootstrap compiler's own `fn`
+would grow, for what the second compiler's source can do without. Open: patterns for maps, and the
+error that a nested mismatch gives.
 
 
 Target and host
