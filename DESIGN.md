@@ -16,7 +16,8 @@ Objectives
 **What it is.** A functional language of the Lisp family: immutable data by default, persistent data
 structures, composition over side effects. It is secure, with no ambient authority: a program can do
 only what it was handed the means to do (see [To design](#to-design)). It draws on Clojure, Common
-Lisp and Go, uses its own names, and is source-compatible with none of them.
+Lisp, Go, and the messages of Smalltalk and Slate, uses its own names, and is source-compatible with
+none of them.
 
 **Why self-hosting.**
 
