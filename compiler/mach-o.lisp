@@ -25,7 +25,7 @@
 ; The signature is the 20 bytes of the blob around it, the code directory, the identifier and a hash
 ; of 32 bytes for each page before it.
 (def signature-length
-  (fn (limit)
+  (fn [limit]
     (+ (+ 20 directory-header)
        (+ (+ (string-length signature-identifier) 1)
           (* 32 (quotient (+ limit (- signature-page 1)) signature-page))))))
@@ -34,7 +34,7 @@
 ; __TEXT, the length of the data, the length of __DATA, the offset of __LINKEDIT and the length of
 ; the signature.
 (def mach-o-layout
-  (fn (code-offset code-length data-length)
+  (fn [code-offset code-length data-length]
     (let ((text (align-up (+ code-offset code-length) mach-o-page))
           (data (align-up (if (< 0 data-length) data-length 1) mach-o-page)))
       (list->array (list code-offset
@@ -44,22 +44,22 @@
                          data
                          (+ text data)
                          (signature-length (+ text data)))))))
-(def code-offset-of (fn (layout) (array-get layout 0)))
-(def code-length-of (fn (layout) (array-get layout 1)))
-(def text-length-of (fn (layout) (array-get layout 2)))
-(def data-length-of (fn (layout) (array-get layout 3)))
-(def data-segment-of (fn (layout) (array-get layout 4)))
-(def linkedit-of (fn (layout) (array-get layout 5)))
-(def signature-length-of (fn (layout) (array-get layout 6)))
+(def code-offset-of (fn [layout] (array-get layout 0)))
+(def code-length-of (fn [layout] (array-get layout 1)))
+(def text-length-of (fn [layout] (array-get layout 2)))
+(def data-length-of (fn [layout] (array-get layout 3)))
+(def data-segment-of (fn [layout] (array-get layout 4)))
+(def linkedit-of (fn [layout] (array-get layout 5)))
+(def signature-length-of (fn [layout] (array-get layout 6)))
 
 ; Load commands. Each starts with its kind and its length.
 
 (def command
-  (fn (kind length) (list (little-32 kind) (little-32 length))))
+  (fn [kind length] (list (little-32 kind) (little-32 length))))
 
 ; A name in a field of `width` bytes, filled up with zeros.
 (def name-field
-  (fn (name width) (padded (string->bytes name) width)))
+  (fn [name width] (padded (string->bytes name) width)))
 
 ; Protections.
 (def no-access 0)
@@ -68,7 +68,7 @@
 (def read-only 1)
 
 (def segment
-  (fn (name address size offset length protection sections)
+  (fn [name address size offset length protection sections]
     (list (command 0x19 (+ 72 (* 80 sections)))
           (name-field name 16)
           (little-64 address)
@@ -82,7 +82,7 @@
 
 ; A section of the segment right before it. `alignment` is a power of two.
 (def section
-  (fn (name segment address size offset alignment flags)
+  (fn [name segment address size offset alignment flags]
     (list (name-field name 16)
           (name-field segment 16)
           (little-64 address)
@@ -95,7 +95,7 @@
           (bytes 12))))
 
 (def segments
-  (fn (layout)
+  (fn [layout]
     (let ((text (text-length-of layout))
           (linkedit (linkedit-of layout)))
       (list (segment "__PAGEZERO" 0 mach-o-base 0 0 no-access 0)
@@ -124,7 +124,7 @@
 
 ; The symbol tables, which are empty.
 (def symbol-tables
-  (fn (linkedit)
+  (fn [linkedit]
     (list (command 0x2 24) ; LC_SYMTAB
           (little-32 linkedit)
           (little-32 0)
@@ -134,13 +134,13 @@
           (bytes 72))))
 
 (def load-dylinker
-  (fn ()
+  (fn []
     (list (command 0xE 32) ; LC_LOAD_DYLINKER
           (little-32 12) ; Where the name is in the command.
           (name-field "/usr/lib/dyld" 20))))
 
 (def load-libsystem
-  (fn ()
+  (fn []
     (list (command 0xC 56) ; LC_LOAD_DYLIB
           (little-32 24) ; Where the name is in the command.
           (little-32 2)
@@ -150,12 +150,12 @@
 
 ; An identity, the same for every executable.
 (def uuid
-  (fn ()
+  (fn []
     (list (command 0x1B 24) ; LC_UUID
           (name-field "lisp executable." 16))))
 
 (def build-version
-  (fn ()
+  (fn []
     (list (command 0x32 24) ; LC_BUILD_VERSION
           (little-32 1) ; macOS
           (little-32 0xB0000) ; The oldest version: 11.0, the first for arm64.
@@ -163,19 +163,19 @@
           (little-32 0))))
 
 (def entry-point
-  (fn (offset)
+  (fn [offset]
     (list (command 0x80000028 24) ; LC_MAIN
           (little-64 offset)
           (little-64 0)))) ; The default stack size.
 
 (def code-signature
-  (fn (offset length)
+  (fn [offset length]
     (list (command 0x1D 16) ; LC_CODE_SIGNATURE
           (little-32 offset)
           (little-32 length))))
 
 (def load-commands
-  (fn (layout)
+  (fn [layout]
     (list (segments layout)
           (symbol-tables (linkedit-of layout))
           (load-dylinker)
@@ -187,7 +187,7 @@
 (def load-command-count 12)
 
 (def header
-  (fn (commands-length)
+  (fn [commands-length]
     (list (little-32 0xFEEDFACF) ; A 64-bit Mach-O.
           (little-32 0x100000C) ; arm64
           (little-32 0)
@@ -200,18 +200,18 @@
 ; The signature. Its numbers are most significant byte first.
 
 (def big-32
-  (fn (n)
+  (fn [n]
     (list (bit-and (shift-right n 24) 255)
           (bit-and (shift-right n 16) 255)
           (bit-and (shift-right n 8) 255)
           (bit-and n 255))))
 (def big-64
-  (fn (n) (list (big-32 (shift-right n 32)) (big-32 (bit-and n 0xFFFFFFFF)))))
+  (fn [n] (list (big-32 (shift-right n 32)) (big-32 (bit-and n 0xFFFFFFFF)))))
 
 ; One hash for each page of the file from `at` on, the last one maybe short, after those in
 ; `hashes`, which are in reverse order.
 (def page-hashes
-  (fn (file at hashes)
+  (fn [file at hashes]
     (let ((left (- (bytes-length file) at)))
       (if (< 0 left)
           (page-hashes file
@@ -222,7 +222,7 @@
 
 ; The signature of the file, which goes at its end: a blob of one blob, the code directory.
 (def signature
-  (fn (file layout)
+  (fn [file layout]
     (let ((limit (bytes-length file))
           (name-length (+ (string-length signature-identifier) 1))
           (length (signature-length-of layout)))
@@ -254,7 +254,7 @@
 
 ; The executable of an assembly, as a bytevector.
 (def mach-o-executable
-  (fn (assembly)
+  (fn [assembly]
     (let ((data (assembly-data assembly))
           (commands-length (bytes-length (binary->bytes (load-commands (mach-o-layout 0 0 0))))))
       (let ((layout (mach-o-layout (align-up (+ 32 commands-length) 16)

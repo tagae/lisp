@@ -7,4 +7,4 @@
 ; To write, creating the file or emptying it.
 (def runtime-write-flags 0x601)
 (def runtime-open
-  (fn (path flags mode) (syscall 5 path flags mode 0 0 0)))
+  (fn [path flags mode] (syscall 5 path flags mode 0 0 0)))

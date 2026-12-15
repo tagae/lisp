@@ -1,12 +1,12 @@
 (def square
-  (fn (n) (* n n)))
+  (fn [n] (* n n)))
 
 (def sum-of-squares
-  (fn (a b) (+ (square a) (square b))))
+  (fn [a b] (+ (square a) (square b))))
 
 ; `print` takes a string, so a number is converted first. The body runs both in order.
 (def print-number
-  (fn (n)
+  (fn [n]
     (print (integer->string n))
     (print "\n")))
 

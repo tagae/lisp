@@ -7,7 +7,7 @@ Lisp-0 has eight special forms, hardcoded on both sides: `quote`, `if`, `fn`, `d
 ```text
 (quote datum)    'datum
 (if test then else)
-(fn (name ...) body ...)
+(fn [name ...] body ...)
 (fn name body ...)
 (def name value)
 (let ((name value) ...) body ...)
@@ -18,6 +18,9 @@ Lisp-0 has eight special forms, hardcoded on both sides: `quote`, `if`, `fn`, `d
 
 A body, that of a `fn`, a `let` or a `cond` clause, is one or more expressions, which run in order:
 its value is that of the last, and a body is the one way to sequence.
+
+Brackets hold the parameters of a `fn`, and have no meaning anywhere else: they are left for the
+vectors of the later languages.
 
 A form of another shape is malformed. The interpreter only checks what it needs to take a form
 apart: a part missing, one too many, or something else where a name or a list belongs. The compiler
@@ -39,13 +42,15 @@ t               ; => t
 
 (quote)         ; error: malformed special form
 (quote a b)     ; error: malformed special form
+'[a b]          ; error: malformed special form (compiler only)
+'(a (b [c]))    ; error: malformed special form (compiler only)
 ```
 
 Each literal is one object: evaluating it again gives the same object, and no other literal gives
 it, even an equal one.
 
 ```lisp
-(def literal (fn () "literal"))
+(def literal (fn [] "literal"))
 (identical? (literal) (literal))    ; => t
 (identical? "literal" "literal")    ; => nil
 ```
@@ -80,9 +85,9 @@ fn
 `fn` makes a function, which captures the variables of the forms around it.
 
 ```lisp
-((fn () 1 2))   ; => 2
+((fn [] 1 2))   ; => 2
 
-(def adder (fn (a) (fn (b) (+ a b))))
+(def adder (fn [a] (fn [b] (+ a b))))
 ((adder 1) 2)   ; => 3
 ```
 
@@ -93,19 +98,22 @@ A name in place of the parameters takes all the arguments, as a list.
 (all)               ; => nil
 (all 1 'b "c")      ; => (1 b "c")
 
-(def keep (fn arguments (fn () arguments)))
+(def keep (fn arguments (fn [] arguments)))
 ((keep 1 2))        ; => (1 2)
 ```
 
-A parameter is a name, and no name is repeated.
+A parameter is a name, and no name is repeated. The parameters are between brackets, not
+parentheses, and even none at all.
 
 ```lisp
 (fn)            ; error: malformed special form
-(fn ())         ; error: malformed special form
+(fn [])         ; error: malformed special form
 (fn 1 1)        ; error: malformed special form
 (fn "a" 1)      ; error: malformed special form
-(fn (1) 1)      ; error: malformed special form
-(fn (a a) 1)    ; error: malformed special form (compiler only)
+(fn [1] 1)      ; error: malformed special form
+(fn [a a] 1)    ; error: malformed special form (compiler only)
+(fn (a) 1)      ; error: malformed special form (compiler only)
+(fn () 1)       ; error: malformed special form (compiler only)
 ```
 
 
@@ -124,7 +132,7 @@ x                   ; => global
 (def 1 2)           ; error: malformed special form
 
 (let () (def x 1))              ; error: malformed special form (compiler only)
-(def f (fn () (def x 1)))       ; error: malformed special form (compiler only)
+(def f (fn [] (def x 1)))       ; error: malformed special form (compiler only)
 ```
 
 
@@ -132,7 +140,7 @@ let
 ---
 
 `let` is the application of a `fn`: `(let ((name value) ...) body ...)` is
-`((fn (name ...) body ...) value ...)`. It therefore evaluates its values in order, then its body,
+`((fn [name ...] body ...) value ...)`. It therefore evaluates its values in order, then its body,
 and the bindings do not see each other: `y` below is bound to the global `x`.
 
 ```lisp
@@ -192,7 +200,7 @@ A call evaluates its operator, then its operands from left to right, then checks
 is a function and the number of arguments.
 
 ```lisp
-(let () (print "1") ((let () (print "2") (fn (a b) nil)) (print "3") nil))
+(let () (print "1") ((let () (print "2") (fn [a b] nil)) (print "3") nil))
 ; writes "123"
 
 ((print "1") (print "2"))
@@ -200,29 +208,35 @@ is a function and the number of arguments.
 ; error: not a function
 ```
 
+Brackets do not make a call, nor any other expression:
+
+```lisp
+[print "1"]     ; error: malformed special form (compiler only)
+```
+
 Calls in tail position do not grow the stack, so a loop can run for as long as it takes. The tail
 positions are the last expression of a body, both branches of `if`, and the last operand of `and`
 and `or`.
 
 ```lisp
-(def sum (fn (n total) (if (< 0 n) (sum (- n 1) (+ total n)) total)))
+(def sum (fn [n total] (if (< 0 n) (sum (- n 1) (+ total n)) total)))
 (sum 1000000 0)                 ; => 500000500000
 
-(def even (fn (n) (cond ((identical? n 0) t) (t (odd (- n 1))))))
-(def odd (fn (n) (and (< 0 n) (even (- n 1)))))
+(def even (fn [n] (cond ((identical? n 0) t) (t (odd (- n 1))))))
+(def odd (fn [n] (and (< 0 n) (even (- n 1)))))
 (even 100000)                   ; => t
 
 (def ping
   (fn arguments
     (if (< 0 (first arguments)) (pong (- (first arguments) 1)) arguments)))
-(def pong (fn (n) (ping n 'a 'b)))
+(def pong (fn [n] (ping n 'a 'b)))
 (ping 1000000)                  ; => (0 a b)
 ```
 
 Other calls take stack, as much as recursion a few thousand calls deep needs.
 
 ```lisp
-(def range (fn (n) (if (< 0 n) (pair n (range (- n 1))) nil)))
-(def deep-length (fn (list) (if list (+ 1 (deep-length (rest list))) 0)))
+(def range (fn [n] (if (< 0 n) (pair n (range (- n 1))) nil)))
+(def deep-length (fn [list] (if list (+ 1 (deep-length (rest list))) 0)))
 (deep-length (range 3000))      ; => 3000
 ```

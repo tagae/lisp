@@ -39,20 +39,20 @@
 (def allocate-routine (label))
 
 (def define-slots!
-  (fn (forms)
+  (fn [forms]
     (cond (forms
            (if (and (pair? (first forms)) (identical? (first (first forms)) 'def))
                (table-set! global-slots (symbol-name (second (first forms))) (label)))
            (define-slots! (rest forms))))))
 
 (def global-slot
-  (fn (name) (or (table-get global-slots (symbol-name name)) unbound-slot)))
+  (fn [name] (or (table-get global-slots (symbol-name name)) unbound-slot)))
 
 ; Data. What is in the data holds no address: the executable can be loaded anywhere.
 
 ; A string object at the label, made here once and for all.
 (def string-data
-  (fn (place string)
+  (fn [place string]
     (let ((length (string-length string)))
       (data place
             8
@@ -61,94 +61,94 @@
 
 ; Common sequences.
 
-(def push (fn (register) (store-moving-first register 28 -8)))
-(def pop (fn (register) (load-moving-after register 28 8)))
+(def push (fn [register] (store-moving-first register 28 -8)))
+(def pop (fn [register] (load-moving-after register 28 8)))
 (def drop
-  (fn (count) (if (< 0 count) (add-immediate 28 28 (* 8 count)))))
+  (fn [count] (if (< 0 count) (add-immediate 28 28 (* 8 count)))))
 
-(def error-label (fn (status) (rest (entry-of status error-labels))))
+(def error-label (fn [status] (rest (entry-of status error-labels))))
 ; The error is far away, so a branch to it goes over an unconditional one.
 (def fail-unless
-  (fn (condition status)
+  (fn [condition status]
     (list (skip-if condition)
           (branch (error-label status)))))
 (def fail-unless-zero
-  (fn (register status)
+  (fn [register status]
     (list (skip-if-zero register)
           (branch (error-label status)))))
 (def fail-if-zero
-  (fn (register status)
+  (fn [register status]
     (list (skip-if-not-zero register)
           (branch (error-label status)))))
 
 ; Compares the tag of a register with `tag`. Uses x9.
 (def compare-tag
-  (fn (register tag)
+  (fn [register tag]
     (list (low-bits 9 register 3)
           (compare-immediate 9 tag))))
 
 ; Fails with `status` unless the register holds an object of this type. Uses x9.
 (def check-object
-  (fn (register type status)
+  (fn [register type status]
     (list (compare-tag register 3)
           (fail-unless condition-equal status)
           (load-8 9 register -3)
           (compare-immediate 9 type)
           (fail-unless condition-equal status))))
 
-(def halfword (fn (n i) (bit-and (shift-right n (* 16 i)) 0xFFFF)))
+(def halfword (fn [n i] (bit-and (shift-right n (* 16 i)) 0xFFFF)))
 (def raw-halfword
-  (fn (register n i)
+  (fn [register n i]
     (if (< 0 (halfword n i)) (movk register (halfword n i) i))))
 ; Puts a number from 0 to 2^48 - 1 in the register, as it is, with no tag.
 (def raw
-  (fn (register n)
+  (fn [register n]
     (list (movz register (halfword n 0) 0)
           (raw-halfword register n 1)
           (raw-halfword register n 2))))
 
 (def tagged-halfword
-  (fn (register bits i)
+  (fn [register bits i]
     (if (< 0 bits) (movk register bits i))))
 ; Puts the fixnum n in the register: the word is 8n, which is built 16 bits at a time, since it need
 ; not fit a fixnum itself.
 (def constant
-  (fn (register n)
+  (fn [register n]
     (list (movz register (shift-left (bit-and n 0x1FFF) 3) 0)
           (tagged-halfword register (bit-and (shift-right n 13) 0xFFFF) 1)
           (tagged-halfword register (bit-and (shift-right n 29) 0xFFFF) 2)
           (tagged-halfword register (bit-and (shift-right n 45) 0xFFFF) 3))))
 
-(def put-nil (fn (register) (movz register 2 0)))
+(def put-nil (fn [register] (movz register 2 0)))
 
 ; The word of the data that the label names, read and written. Writing uses x9.
 (def load-slot
-  (fn (register slot)
+  (fn [register slot]
     (list (address register slot)
           (load register register 0))))
 (def store-slot
-  (fn (register slot)
+  (fn [register slot]
     (list (address 9 slot)
           (store register 9 0))))
 
 ; Puts a static object in x0, tagged.
 (def static
-  (fn (place)
+  (fn [place]
     (list (address 0 place)
           (add-immediate 0 0 3))))
 (def static-string
-  (fn (string)
+  (fn [string]
     (let ((place (label)))
       (list (string-data place string)
             (static place)))))
 
 ; x0 bytes of heap, a multiple of 8, which the routine returns the address of in x0. It uses x0, x1,
 ; x2, x9, x10, x16, x17, x19, x20 and x30, but not x21 to x24.
-(def allocate (fn () (call allocate-routine)))
+(def allocate (fn [] (call allocate-routine)))
 
 ; Makes the pair of x21 and x22 in x0.
 (def make-pair
-  (fn ()
+  (fn []
     (list (raw 0 16)
           (allocate)
           (store 21 0 0)
@@ -159,7 +159,7 @@
 
 ; Leaves the function, which has `parameters` parameters, with the value in x0.
 (def return-from
-  (fn (parameters)
+  (fn [parameters]
     (list (move 28 29)
           (pop 25)
           (pop 29)
@@ -169,16 +169,16 @@
 
 ; `tail` is `nil`, or, for an expression in tail position, the number of parameters of the function
 ; that it is the end of. What ends an expression in tail position returns.
-(def finish (fn (tail) (if tail (return-from tail))))
+(def finish (fn [tail] (if tail (return-from tail))))
 
 ; With the function and `count` arguments pushed: the function into x0, which must be one.
 (def load-function
-  (fn (count)
+  (fn [count]
     (list (load 0 28 (* 8 count))
           (check-object 0 5 31))))
 
 (def call-function
-  (fn (count)
+  (fn [count]
     (list (load-function count)
           (raw 1 count)
           (load 9 0 5)
@@ -186,7 +186,7 @@
 
 ; Copies the words that were pushed last, highest first, to where x10 points downward.
 (def slide
-  (fn (left)
+  (fn [left]
     (if (>= left 0)
         (list (load 11 28 (* 8 left))
               (store-moving-after 11 10 -8)
@@ -195,7 +195,7 @@
 ; A call that takes the place of the frame of the function, which has `parameters` parameters: the
 ; new function and arguments move up over the old ones, and the callee returns to our caller.
 (def tail-call
-  (fn (count parameters)
+  (fn [count parameters]
     (list (load-function count)
           (load 30 29 16)
           (load 9 29 8)
@@ -213,22 +213,22 @@
 ; An environment is a list of (name kind . n): a local is `frame`, n words from x29, or `captured`,
 ; the n-th captured value.
 (def binding
-  (fn (name kind n) (pair name (pair kind n))))
+  (fn [name kind n] (pair name (pair kind n))))
 (def lookup
-  (fn (name environment)
+  (fn [name environment]
     (cond ((not environment) nil)
           ((identical? (first (first environment)) name) (first environment))
           (t (lookup name (rest environment))))))
 
 (def load-frame
-  (fn (words)
+  (fn [words]
     (if (>= words -32)
         (load 0 29 (* 8 words))
         (list (subtract-immediate 9 29 (* -8 words))
               (load 0 9 0)))))
 
 (def load-captured
-  (fn (index)
+  (fn [index]
     (let ((offset (+ 13 (* 8 index))))
       (if (< offset 256)
           (load 0 25 offset)
@@ -236,13 +236,13 @@
                 (load 0 9 0))))))
 
 (def load-global
-  (fn (name)
+  (fn [name]
     (list (load-slot 0 (global-slot name))
           (compare-immediate 0 4)
           (fail-unless condition-not-equal 30))))
 
 (def load-variable
-  (fn (name environment)
+  (fn [name environment]
     (if (identical? name 't)
         (load-slot 0 truth-slot)
         (let ((found (lookup name environment)))
@@ -250,16 +250,16 @@
                 ((identical? (first (rest found)) 'frame) (load-frame (rest (rest found))))
                 (t (load-captured (rest (rest found)))))))))
 
-; The names that the parameters of a `fn` bind. They are a list of names, or a name, which takes all
-; the arguments as a list.
+; The names that the parameters of a `fn` bind. They are names between brackets, or a name, which
+; takes all the arguments as a list.
 (def parameter-list
-  (fn (parameters) (if (symbol? parameters) (list parameters) parameters)))
+  (fn [parameters] (if (symbol? parameters) (list parameters) (rest parameters))))
 
 ; What a function captures: the local variables of the environment around it that its body refers
 ; to, in the order of their first appearance. `found` collects them, the last one first.
 
 (def free-in
-  (fn (x bound environment found)
+  (fn [x bound environment found]
     (cond ((symbol? x)
            (if (and (lookup x environment) (not (member? x bound)) (not (member? x found)))
                (pair x found)
@@ -278,12 +278,12 @@
                         (free-in-values (second x) bound environment found)))
           (t (free-in-all x bound environment found)))))
 (def free-in-all
-  (fn (list bound environment found)
+  (fn [list bound environment found]
     (if list
         (free-in-all (rest list) bound environment (free-in (first list) bound environment found))
         found)))
 (def free-in-values
-  (fn (bindings bound environment found)
+  (fn [bindings bound environment found]
     (if bindings
         (free-in-values (rest bindings)
                         bound
@@ -295,20 +295,20 @@
 ; has pushed so far.
 
 (def generate
-  (fn (x environment depth tail)
+  (fn [x environment depth tail]
     (cond ((symbol? x) (list (load-variable x environment) (finish tail)))
           ((pair? x) (generate-form x environment depth tail))
           (t (list (generate-constant x) (finish tail))))))
 
 ; `nil`, an integer or a string.
 (def generate-constant
-  (fn (x)
+  (fn [x]
     (cond ((not x) (put-nil 0))
           ((integer? x) (constant 0 x))
           (t (static-string x)))))
 
 (def generate-form
-  (fn (form environment depth tail)
+  (fn [form environment depth tail]
     (let ((head (first form)))
       (cond ((identical? head 'quote) (list (generate-quote (second form)) (finish tail)))
             ((identical? head 'if) (generate-if (rest form) environment depth tail))
@@ -322,7 +322,7 @@
 
 ; The expressions of a body, which are one or more: the value is that of the last.
 (def generate-body
-  (fn (expressions environment depth tail)
+  (fn [expressions environment depth tail]
     (if (rest expressions)
         (list (generate (first expressions) environment depth nil)
               (generate-body (rest expressions) environment depth tail))
@@ -330,7 +330,7 @@
 
 ; Evaluates each expression and pushes its value.
 (def generate-pushed
-  (fn (expressions environment depth)
+  (fn [expressions environment depth]
     (if expressions
         (list (generate (first expressions) environment depth nil)
               (push 0)
@@ -339,7 +339,7 @@
 ; A quoted list or symbol is built the first time that it is evaluated, and kept in a slot of its
 ; own: each occurrence is one object. The slot holds 0, which no list or symbol is, until then.
 (def generate-quote
-  (fn (datum)
+  (fn [datum]
     (if (or (pair? datum) (symbol? datum))
         (let ((slot (label))
               (built (label)))
@@ -352,7 +352,7 @@
         (generate-constant datum))))
 
 (def generate-if
-  (fn (operands environment depth tail)
+  (fn [operands environment depth tail]
     (let ((otherwise (label))
           (end (label))
           (branches (rest operands)))
@@ -366,7 +366,7 @@
             end))))
 
 (def generate-clauses
-  (fn (clauses environment depth tail end)
+  (fn [clauses environment depth tail end]
     (if clauses
         (let ((next (label)))
           (list (generate (first (first clauses)) environment depth nil)
@@ -380,7 +380,7 @@
               (finish tail)))))
 
 (def generate-cond
-  (fn (clauses environment depth tail)
+  (fn [clauses environment depth tail]
     (let ((end (label)))
       (list (generate-clauses clauses environment depth tail end)
             end))))
@@ -388,7 +388,7 @@
 ; The operands of `and` or `or`: all but the last leave for `end` if the condition holds of the
 ; comparison of their value with `nil`.
 (def generate-chain
-  (fn (operands environment depth tail condition end)
+  (fn [operands environment depth tail condition end]
     (if (rest operands)
         (list (generate (first operands) environment depth nil)
               (compare-immediate 0 2)
@@ -397,19 +397,19 @@
         (generate (first operands) environment depth tail))))
 
 (def generate-junction
-  (fn (operands environment depth tail condition)
+  (fn [operands environment depth tail condition]
     (let ((end (label)))
       (list (generate-chain operands environment depth tail condition end)
             end
             (finish tail)))))
 
 (def generate-and
-  (fn (operands environment depth tail)
+  (fn [operands environment depth tail]
     (if operands
         (generate-junction operands environment depth tail condition-equal)
         (generate 't environment depth tail))))
 (def generate-or
-  (fn (operands environment depth tail)
+  (fn [operands environment depth tail]
     (if operands
         (generate-junction operands environment depth tail condition-not-equal)
         (generate nil environment depth tail))))
@@ -417,7 +417,7 @@
 ; The environment of the body of a `let`: the bindings, whose values are pushed in their order, and
 ; then what was around it.
 (def let-environment
-  (fn (bindings environment depth)
+  (fn [bindings environment depth]
     (if bindings
         (pair (binding (first (first bindings)) 'frame (- -1 depth))
               (let-environment (rest bindings) environment (+ depth 1)))
@@ -425,7 +425,7 @@
 
 ; The values of the bindings are each evaluated outside of them.
 (def generate-let
-  (fn (operands environment depth tail)
+  (fn [operands environment depth tail]
     (let ((bindings (first operands)))
       (list (generate-pushed (map second bindings) environment depth)
             (generate-body (rest operands)
@@ -436,7 +436,7 @@
 
 ; The slot of a global is in the data at its definition.
 (def generate-definition
-  (fn (operands environment depth tail)
+  (fn [operands environment depth tail]
     (let ((slot (global-slot (first operands))))
       (list (data-word slot 4)
             (generate (second operands) environment depth nil)
@@ -447,7 +447,7 @@
 ; Functions.
 
 (def load-captures
-  (fn (names environment)
+  (fn [names environment]
     (if names
         (list (load-variable (first names) environment)
               (push 0)
@@ -455,7 +455,7 @@
 
 ; The captured values, the last one pushed last, into the function in x0.
 (def store-captures
-  (fn (index)
+  (fn [index]
     (if (>= index 0)
         (list (pop 9)
               (store 9 0 (+ 16 (* 8 index)))
@@ -463,7 +463,7 @@
 
 ; Makes the function in x0. Its code comes right after, and is branched over.
 (def generate-closure
-  (fn (form environment)
+  (fn [form environment]
     (let ((parameters (second form))
           (body (rest (rest form))))
       (let ((captured (reverse (free-in-all body (parameter-list parameters) environment nil)))
@@ -484,7 +484,7 @@
               after)))))
 
 (def parameter-environment
-  (fn (parameters left environment)
+  (fn [parameters left environment]
     (if parameters
         (parameter-environment
           (rest parameters)
@@ -493,7 +493,7 @@
         environment)))
 
 (def captured-environment
-  (fn (names index environment)
+  (fn [names index environment]
     (if names
         (captured-environment (rest names)
                               (+ index 1)
@@ -503,7 +503,7 @@
 ; Replaces the arguments that were pushed, x1 of them, with the list of them, and puts the function
 ; back in x0. The pairs are allocated at once, so that x30 need be kept only over that call.
 (def gather-arguments
-  (fn ()
+  (fn []
     (let ((again (label))
           (done (label)))
       (list (shift-left-immediate 23 1 4)
@@ -529,7 +529,7 @@
 ; A function whose parameters are a name takes any number of arguments, and gathers them into a list
 ; first: from then on, it is a function of one parameter.
 (def generate-function
-  (fn (parameters body captured)
+  (fn [parameters body captured]
     (let ((names (parameter-list parameters)))
       (list (if (symbol? parameters)
                 (gather-arguments)
@@ -551,27 +551,27 @@
 ; Calls.
 
 (def pop-operands
-  (fn (index)
+  (fn [index]
     (if (>= index 0)
         (list (pop index)
               (pop-operands (- index 1))))))
 
 ; The entry of a primitive that a call of `head` is to be generated inline, or `nil`.
 (def inline-entry
-  (fn (head environment)
+  (fn [head environment]
     (and (symbol? head)
          (not (lookup head environment))
          (or (entry-of head inline-primitives) (entry-of head compile-only-primitives)))))
 
 (def generate-inline
-  (fn (name operands environment depth tail)
+  (fn [name operands environment depth tail]
     (list (generate-pushed operands environment depth)
           (pop-operands (- (length operands) 1))
           (emit-primitive name)
           (finish tail))))
 
 (def generate-general-call
-  (fn (form environment depth tail)
+  (fn [form environment depth tail]
     (list (generate-pushed form environment depth)
           (if tail
               (tail-call (length (rest form)) tail)
@@ -580,7 +580,7 @@
 ; A primitive called with another number of operands than it takes is called like any function,
 ; which reports the error.
 (def generate-call
-  (fn (form environment depth tail)
+  (fn [form environment depth tail]
     (let ((entry (inline-entry (first form) environment)))
       (if (and entry (identical? (second entry) (length (rest form))))
           (generate-inline (first form) (rest form) environment depth tail)
@@ -589,14 +589,14 @@
 ; Quoted data.
 
 (def build-elements
-  (fn (elements)
+  (fn [elements]
     (if elements
         (list (build-datum (first elements))
               (push 0)
               (build-elements (rest elements))))))
 
 (def join-pairs
-  (fn (count)
+  (fn [count]
     (if (< 0 count)
         (list (move 22 0)
               (pop 21)
@@ -605,7 +605,7 @@
 
 ; The datum into x0.
 (def build-datum
-  (fn (datum)
+  (fn [datum]
     (cond ((symbol? datum)
            (list (load-global 'symbol)
                  (push 0)
@@ -618,4 +618,4 @@
                  (join-pairs (length datum))))
           (t (generate-constant datum)))))
 
-(def generate-top-level (fn (form) (generate form nil 0 nil)))
+(def generate-top-level (fn [form] (generate form nil 0 nil)))

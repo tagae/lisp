@@ -9,7 +9,7 @@
  *
  *   (quote datum)                 (let ((name value) ...) body ...)
  *   (if test then else)           (cond (test body ...) ...)
- *   (fn (name ...) body ...)      (and expression ...)
+ *   (fn [name ...] body ...)      (and expression ...)
  *   (def name value)              (or expression ...)
  *
  * `nil` is the only false value. A body is one or more expressions, evaluated in order, and its

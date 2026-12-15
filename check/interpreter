@@ -130,12 +130,12 @@ check_command_line() {
 
     # Writes each argument and a line feed after it.
     program echo '
-        (def copy (fn (s b i)
+        (def copy (fn [s b i]
           (cond ((< i (string-length s))
                  (bytes-set! b i (string-byte s i))
                  (copy s b (+ i 1)))
                 (t (bytes-set! b i 10) b))))
-        (def echo (fn (all)
+        (def echo (fn [all]
           (cond (all
                  (write 1 (copy (first all) (bytes (+ (string-length (first all)) 1)) 0))
                  (echo (rest all))))))
@@ -181,7 +181,7 @@ check_overflow_mode() {
     program wraps '
         (def largest 1152921504606846975)
         (def smallest -1152921504606846976)
-        (def expect (fn (n holds) (if holds nil (exit n))))
+        (def expect (fn [n holds] (if holds nil (exit n))))
         (expect 1 (identical? (+ largest 1) smallest))
         (expect 2 (identical? (- smallest 1) largest))
         (expect 3 (identical? (* largest 2) -2))
@@ -207,7 +207,7 @@ check_heap_report() {
         fi
     done
     for n in 10 1000000; do
-        program heap "(def loop (fn (n) (if (< 0 n) (loop (- n 1))))) (loop $n)"
+        program heap "(def loop (fn [n] (if (< 0 n) (loop (- n 1))))) (loop $n)"
         "$interpreter" "$work/heap.lisp" 2>"$work/heap-$n"
     done
     if [ "$(cat "$work/heap-10")" != "$(cat "$work/heap-1000000")" ]; then

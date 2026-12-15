@@ -54,10 +54,10 @@
 
 ;;; Syntax
 
-;; A symbol is letters, digits and `- ? ! * + / < > = .'. Any other punctuation is an error outside
-;; strings and comments, so it is plain punctuation here, and `lisp0-font-lock-keywords' flags it.
-;; A comment runs from `;' to a line feed. The only escapes are in strings, where `\' quotes the
-;; next character.
+;; A symbol is letters, digits and `- ? ! * + / < > = .'. Parentheses and brackets pair up, and any
+;; other punctuation is an error outside strings and comments, so it is plain punctuation here, and
+;; `lisp0-font-lock-keywords' flags it. A comment runs from `;' to a line feed. The only escapes are
+;; in strings, where `\' quotes the next character.
 (defvar lisp0-mode-syntax-table
   (let ((table (make-syntax-table)))
     (modify-syntax-entry ?\s " " table)
@@ -69,10 +69,12 @@
     (modify-syntax-entry ?\\ "\\" table)
     (modify-syntax-entry ?\( "()" table)
     (modify-syntax-entry ?\) ")(" table)
+    (modify-syntax-entry ?\[ "(]" table)
+    (modify-syntax-entry ?\] ")[" table)
     (modify-syntax-entry ?' "'" table)
     (dolist (char (string-to-list "-?!*+/<>=."))
       (modify-syntax-entry char "_" table))
-    (dolist (char (string-to-list "[]{}:#@^~&%$|_`,"))
+    (dolist (char (string-to-list "{}:#@^~&%$|_`,"))
       (modify-syntax-entry char "." table))
     table)
   "Syntax table of `lisp0-mode'.")
@@ -111,20 +113,21 @@
     ;; override what strings and comments have: punctuation that Lisp-0 does not have, and a word
     ;; that starts like an integer but is not one, such as `1+', `1.5' and `0X10'.
     ("[^\t\n\r -~]" 0 'font-lock-warning-face t)
-    ("[][{}:#@^~&%$|\\_`,]" . 'font-lock-warning-face)
+    ("[{}:#@^~&%$|\\_`,]" . 'font-lock-warning-face)
     ("\\_<[-+]?[0-9]\\(?:\\sw\\|\\s_\\)*\\_>" . 'font-lock-warning-face))
   "Font lock keywords of `lisp0-mode'.")
 
 
 ;;; Indentation
 
-;; The operands of a call line up under the first one. There are three exceptions, in which the
+;; The operands of a call line up under the first one. There are four exceptions, in which the
 ;; indentation is not that of Lisp in general:
 ;;
 ;; - `def', `fn' and `let' have a first operand (a name, the parameters, the bindings) that stands
 ;;   apart from the body that follows it, which is indented by 2.
 ;; - When the operator is alone on its line, the operands are indented by 2 from the parenthesis.
 ;; - The elements of a quoted list line up under the first one, since it is data and not a call.
+;; - What is between brackets lines up under the first one too.
 
 (defun lisp0-indent-function (indent-point state)
   "The indentation of the line at INDENT-POINT, where STATE is its parse state.
@@ -133,7 +136,7 @@ operands line up under the first one, as in Lisp in general."
   (let ((normal-indent (current-column))
         (open (elt state 1)))
     (goto-char (1+ open))
-    (cond ((eq (char-before open) ?')
+    (cond ((or (eq (char-before open) ?') (eq (char-after open) ?\[))
            (current-column))
           ((looking-at "\\(?:def\\|fn\\|let\\)\\_>")
            (lisp-indent-specform 1 state indent-point normal-indent))

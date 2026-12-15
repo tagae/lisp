@@ -4,17 +4,17 @@
 
 ; `t` if the condition holds of the flags, and else `nil`. Uses x9 and x10.
 (def boolean
-  (fn (condition)
+  (fn [condition]
     (list (load-slot 9 truth-slot)
           (put-nil 10)
           (select 0 9 10 condition))))
 
 (def check-fixnum
-  (fn (register)
+  (fn [register]
     (list (low-bits 9 register 3)
           (fail-unless-zero 9 33))))
 (def check-fixnums
-  (fn ()
+  (fn []
     (list (bitwise-or 9 0 1)
           (check-fixnum 9))))
 
@@ -22,7 +22,7 @@
 
 ; `first` is the word 1 below the tagged pointer, `rest` the word 7 above.
 (def emit-pair-field
-  (fn (offset)
+  (fn [offset]
     (let ((done (label)))
       (list (compare-immediate 0 2)
             (branch-if condition-equal done)
@@ -32,13 +32,13 @@
             done))))
 
 (def emit-tag-test
-  (fn (tag)
+  (fn [tag]
     (list (compare-tag 0 tag)
           (boolean condition-equal))))
 
 ; Whether x0 is an object of this type: when it is not an object, the flags already say unequal.
 (def emit-type-test
-  (fn (type)
+  (fn [type]
     (let ((answer (label)))
       (list (compare-tag 0 3)
             (branch-if condition-not-equal answer)
@@ -50,35 +50,35 @@
 ; Arithmetic, on the tagged words: a fixnum is its value times 8.
 
 (def emit-product
-  (fn ()
+  (fn []
     (list (check-fixnums)
           (shift-right-signed-immediate 9 0 3)
           (multiply 0 9 1))))
 
 (def check-division
-  (fn ()
+  (fn []
     (list (check-fixnums)
           (fail-if-zero 1 36))))
 ; The quotient of the words is that of the numbers, without its tag.
 (def emit-quotient
-  (fn ()
+  (fn []
     (list (check-division)
           (divide 9 0 1)
           (shift-left-immediate 0 9 3))))
 
 ; Leaves the count, which is from 0 to 63, in x9.
 (def check-shift
-  (fn ()
+  (fn []
     (list (check-fixnums)
           (compare-immediate 1 512)
           (fail-unless condition-unsigned-below 35)
           (shift-right-signed-immediate 9 1 3))))
 (def emit-shift-left
-  (fn ()
+  (fn []
     (list (check-shift)
           (shift-left-register 0 0 9))))
 (def emit-shift-right
-  (fn ()
+  (fn []
     (list (check-shift)
           (shift-right-register 0 0 9)
           (shift-right-immediate 0 0 3)
@@ -88,19 +88,19 @@
 
 ; The length of the object in the register, as a fixnum.
 (def load-length
-  (fn (target object)
+  (fn [target object]
     (list (load target object -3)
           (shift-right-immediate target target 8)
           (shift-left-immediate target target 3))))
 
 (def emit-length
-  (fn (type)
+  (fn [type]
     (list (check-object 0 type 33)
           (load-length 0 0))))
 
 ; x1 must be an index into the object in x0, which is of this type.
 (def check-index
-  (fn (type)
+  (fn [type]
     (list (check-object 0 type 33)
           (check-fixnum 1)
           (load-length 10 0)
@@ -109,19 +109,19 @@
 
 ; The address of the byte at the index x1 of the object in x0, less 5, into x9.
 (def byte-address
-  (fn ()
+  (fn []
     (list (shift-right-immediate 9 1 3)
           (add 9 0 9))))
 
 (def emit-byte-get
-  (fn (type)
+  (fn [type]
     (list (check-index type)
           (byte-address)
           (load-8 9 9 5)
           (shift-left-immediate 0 9 3))))
 
 (def emit-bytes-set
-  (fn ()
+  (fn []
     (list (check-index 3)
           (check-fixnum 2)
           (compare-immediate 2 2048)
@@ -132,12 +132,12 @@
           (put-nil 0))))
 
 (def emit-array-get
-  (fn ()
+  (fn []
     (list (check-index 4)
           (add 9 0 1)
           (load 0 9 5))))
 (def emit-array-set
-  (fn ()
+  (fn []
     (list (check-index 4)
           (add 9 0 1)
           (store 2 9 5)
@@ -145,7 +145,7 @@
 
 ; x0 must be a length: a fixnum that is not negative. One of 2^32 or more is out of memory.
 (def check-length
-  (fn ()
+  (fn []
     (list (check-fixnum 0)
           (compare-immediate 0 0)
           (fail-unless condition-at-least 35)
@@ -155,7 +155,7 @@
 ; Allocates an object of x22 bytes, header and padding apart, and writes its header: the address of
 ; the object, not yet tagged, is left in x0.
 (def allocate-bytes
-  (fn (type)
+  (fn [type]
     (list (add-immediate 0 22 15)
           (shift-right-immediate 0 0 3)
           (shift-left-immediate 0 0 3)
@@ -166,7 +166,7 @@
 
 ; New memory is zero, and is never used again, so there is nothing to clear.
 (def emit-bytes
-  (fn ()
+  (fn []
     (list (check-length)
           (shift-right-immediate 22 0 3)
           (allocate-bytes 3)
@@ -174,7 +174,7 @@
 
 ; The tagged length is 8 times the number of elements, which is their size.
 (def emit-array
-  (fn ()
+  (fn []
     (let ((again (label))
           (done (label)))
       (list (check-length)
@@ -198,7 +198,7 @@
 
 ; Fails if one of the x22 bytes of the bytevector in x21 is above 127.
 (def check-ascii
-  (fn ()
+  (fn []
     (let ((again (label))
           (done (label)))
       (list (add-immediate 10 21 5)
@@ -214,7 +214,7 @@
             done))))
 
 (def emit-bytes->string
-  (fn ()
+  (fn []
     (let ((again (label))
           (done (label)))
       (list (check-object 0 3 33)
@@ -241,7 +241,7 @@
             (add-immediate 0 0 3)))))
 
 (def emit-symbol-name
-  (fn ()
+  (fn []
     (list (check-object 0 1 33)
           (load 0 0 5))))
 
@@ -249,7 +249,7 @@
 
 ; A symbol is a header of type 1 and its name.
 (def emit-make-symbol
-  (fn ()
+  (fn []
     (list (move 21 0)
           (raw 0 16)
           (allocate)
@@ -260,34 +260,34 @@
 
 ; The address of the object, as a fixnum.
 (def emit-address-of
-  (fn ()
+  (fn []
     (list (shift-right-immediate 0 0 3)
           (shift-left-immediate 0 0 3)
           (shift-left-immediate 0 0 3))))
 
 (def emit-load-byte
-  (fn ()
+  (fn []
     (list (shift-right-signed-immediate 9 0 3)
           (load-8 0 9 0)
           (shift-left-immediate 0 0 3))))
 (def emit-load-word
-  (fn ()
+  (fn []
     (list (shift-right-signed-immediate 9 0 3)
           (load 0 9 0)
           (shift-left-immediate 0 0 3))))
 
 ; A word that the system left in the data, as a fixnum.
 (def emit-raw-slot
-  (fn (slot)
+  (fn [slot]
     (list (load-slot 0 slot)
           (shift-left-immediate 0 0 3))))
 
 ; The operands are the number of the system call and its six arguments, all fixnums. The value is
 ; what the system returns, or minus the number of its error.
 (def untag-into
-  (fn (target source) (shift-right-signed-immediate target source 3)))
+  (fn [target source] (shift-right-signed-immediate target source 3)))
 (def emit-syscall
-  (fn ()
+  (fn []
     (list (untag-into (system-call-register) 0)
           (untag-into 0 1)
           (untag-into 1 2)
@@ -299,7 +299,7 @@
           (shift-left-immediate 0 0 3))))
 
 (def emit-primitive
-  (fn (name)
+  (fn [name]
     (cond ((identical? name 'pair) (list (move 21 0) (move 22 1) (make-pair)))
           ((identical? name 'first) (emit-pair-field -1))
           ((identical? name 'rest) (emit-pair-field 7))

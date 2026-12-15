@@ -1,16 +1,16 @@
 ; The primitives on files, with the first argument as the path of a file to write. The prelude is
 ; loaded before it. A check that fails writes its name, and the program ends with `done`.
 
-(def expect (fn (name holds) (if holds nil (print name))))
+(def expect (fn [name holds] (if holds nil (print name))))
 
 (def fill
-  (fn (buffer i)
+  (fn [buffer i]
     (cond ((< i (bytes-length buffer))
            (bytes-set! buffer i (remainder i 256))
            (fill buffer (+ i 1)))
           (t buffer))))
 (def filled
-  (fn (buffer i)
+  (fn [buffer i]
     (or (identical? i (bytes-length buffer))
         (and (identical? (bytes-get buffer i) (remainder i 256))
              (filled buffer (+ i 1))))))

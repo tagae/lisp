@@ -18,80 +18,80 @@
 ; each level of the trie, so a program that updates in a loop waits for the collector.
 
 ; Lisp-0 has no error of a program's own: this stops with the error of an index out of range.
-(def pv-fail (fn () (array-get (array 0) 0)))
+(def pv-fail (fn [] (array-get (array 0) 0)))
 
 (def pv-make
-  (fn (count shift root tail)
+  (fn [count shift root tail]
     (let ((new (array 4)))
       (array-set! new 0 count)
       (array-set! new 1 shift)
       (array-set! new 2 root)
       (array-set! new 3 tail)
       new)))
-(def pv-count (fn (v) (array-get v 0)))
-(def pv-shift (fn (v) (array-get v 1)))
-(def pv-root (fn (v) (array-get v 2)))
-(def pv-tail (fn (v) (array-get v 3)))
+(def pv-count (fn [v] (array-get v 0)))
+(def pv-shift (fn [v] (array-get v 1)))
+(def pv-root (fn [v] (array-get v 2)))
+(def pv-tail (fn [v] (array-get v 3)))
 
 (def pv-empty-root (array 32))
 (def pv-empty (pv-make 0 5 pv-empty-root (array 0)))
 
 ; Writes the slots of `node` from `i` up to `count` into `new`.
 (def pv-copy-from!
-  (fn (node new i count)
+  (fn [node new i count]
     (cond ((< i count)
            (array-set! new i (array-get node i))
            (pv-copy-from! node new (+ i 1) count)))))
 ; An array of `size` slots with the first `count` of the node, which has at least that many.
 (def pv-copy
-  (fn (node size count)
+  (fn [node size count]
     (let ((new (array size)))
       (pv-copy-from! node new 0 count)
       new)))
-(def pv-clone (fn (node) (pv-copy node (array-length node) (array-length node))))
+(def pv-clone (fn [node] (pv-copy node (array-length node) (array-length node))))
 
 ; A tail of one element.
 (def pv-single
-  (fn (value)
+  (fn [value]
     (let ((new (array 1)))
       (array-set! new 0 value)
       new)))
 
 ; The index of the first element of the tail.
 (def pv-tail-offset
-  (fn (v)
+  (fn [v]
     (if (< (pv-count v) 33)
         0
         (shift-left (shift-right (- (pv-count v) 1) 5) 5))))
 
 ; The slot of a node at `level` that the index goes down: the 5 bits of it that start at `level`.
-(def pv-slot (fn (i level) (bit-and (shift-right i level) 31)))
+(def pv-slot (fn [i level] (bit-and (shift-right i level) 31)))
 
 (def pv-descend
-  (fn (node level i)
+  (fn [node level i]
     (if (< 0 level)
         (pv-descend (array-get node (pv-slot i level)) (- level 5) i)
         node)))
 
 ; The leaf or the tail that holds the element at the index, which is in range.
 (def pv-array-for
-  (fn (v i)
+  (fn [v i]
     (if (< i (pv-tail-offset v))
         (pv-descend (pv-root v) (pv-shift v) i)
         (pv-tail v))))
 
-(def pv-in-range? (fn (v i) (and (<= 0 i) (< i (pv-count v)))))
+(def pv-in-range? (fn [v i] (and (<= 0 i) (< i (pv-count v)))))
 
 ; The element at the index.
 (def pv-nth
-  (fn (v i)
+  (fn [v i]
     (if (pv-in-range? v i)
         (array-get (pv-array-for v i) (bit-and i 31))
         (pv-fail))))
 
 ; A copy of the node with `value` at the index, which is in the part of the trie below it.
 (def pv-assoc-in
-  (fn (node level i value)
+  (fn [node level i value]
     (let ((copy (pv-clone node)))
       (if (< 0 level)
           (array-set! copy
@@ -102,7 +102,7 @@
 
 ; The vector with `value` at the index, which is in range or is the count: then it is added.
 (def pv-assoc
-  (fn (v i value)
+  (fn [v i value]
     (cond ((identical? i (pv-count v)) (pv-conj v value))
           ((not (pv-in-range? v i)) (pv-fail))
           ((< i (pv-tail-offset v))
@@ -116,7 +116,7 @@
 
 ; A chain of nodes of one child each, `level` bits deep, with the leaf at the end of it.
 (def pv-new-path
-  (fn (level leaf)
+  (fn [level leaf]
     (if (identical? level 0)
         leaf
         (let ((new (array 32)))
@@ -126,7 +126,7 @@
 ; A copy of the node `parent` with the leaf pushed in at the end of the trie. `count` is that of the
 ; vector before the push, so that the slot is the one of its last element.
 (def pv-push-tail
-  (fn (count level parent leaf)
+  (fn [count level parent leaf]
     (let ((copy (pv-clone parent))
           (slot (pv-slot (- count 1) level)))
       (array-set! copy
@@ -140,7 +140,7 @@
 ; The vector with a full tail, pushed into the trie, and a tail of the new element. A root that is
 ; full gets a new one above it.
 (def pv-conj-full
-  (fn (v value)
+  (fn [v value]
     (let ((count (pv-count v))
           (shift (pv-shift v)))
       (if (< (shift-left 1 shift) (shift-right count 5))
@@ -155,7 +155,7 @@
 
 ; The vector with `value` added at the end.
 (def pv-conj
-  (fn (v value)
+  (fn [v value]
     (if (< (array-length (pv-tail v)) 32)
         (let ((size (array-length (pv-tail v))))
           (let ((tail (pv-copy (pv-tail v) (+ size 1) size)))
@@ -166,7 +166,7 @@
 ; A copy of the node without the last leaf of the trie, or `nil` if that leaves it empty. `count` is
 ; that of the vector before the pop, whose tail is the one element after the trie.
 (def pv-pop-tail
-  (fn (count level node)
+  (fn [count level node]
     (let ((slot (pv-slot (- count 2) level)))
       (cond ((< 5 level)
              (let ((child (pv-pop-tail count (- level 5) (array-get node slot))))
@@ -182,7 +182,7 @@
 ; The vector whose tail is of one element, without it: the last leaf of the trie is the new tail. A
 ; root left with one child is replaced by it.
 (def pv-pop-last
-  (fn (v)
+  (fn [v]
     (let ((count (pv-count v))
           (shift (pv-shift v))
           (leaf (pv-array-for v (- (pv-count v) 2)))
@@ -194,7 +194,7 @@
 
 ; The vector without its last element.
 (def pv-pop
-  (fn (v)
+  (fn [v]
     (cond ((identical? (pv-count v) 0) (pv-fail))
           ((identical? (pv-count v) 1) pv-empty)
           ((< 1 (array-length (pv-tail v)))
@@ -208,13 +208,13 @@
 ; Lists and vectors.
 
 (def pv-from-list-onto
-  (fn (v list)
+  (fn [v list]
     (if list (pv-from-list-onto (pv-conj v (first list)) (rest list)) v)))
-(def pv-from-list (fn (list) (pv-from-list-onto pv-empty list)))
+(def pv-from-list (fn [list] (pv-from-list-onto pv-empty list)))
 
 (def pv-to-list-from
-  (fn (v i elements)
+  (fn [v i elements]
     (if (< i 0)
         elements
         (pv-to-list-from v (- i 1) (pair (pv-nth v i) elements)))))
-(def pv-to-list (fn (v) (pv-to-list-from v (- (pv-count v) 1) nil)))
+(def pv-to-list (fn [v] (pv-to-list-from v (- (pv-count v) 1) nil)))

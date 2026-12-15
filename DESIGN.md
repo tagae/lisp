@@ -126,23 +126,23 @@ owns, on proper tail calls, on conditions and restarts, and on true parallelism 
 [Generation two](#generation-two--the-larger-features)). A continuation-passing transform makes a
 closure for each call that is not in tail position, which only a heap that is collected can afford.
 
-**Destructuring**, as in JavaScript (`const [x, y] = point`), is left to the second compiler, with
-the bracket syntax that it mirrors (see [generation one](#generation-one--the-two-languages)). A
-function takes one argument, the list of the operands of a call, and its parameters are a pattern of
-that list. A name takes the whole value, and a list or a vector of patterns takes a list or a vector
-apart, element by element, as in `(fn ((x1 y1) [x2 y2]) ...)`. A Lisp-0 `fn` is the case of a name
-or a list of names, so it keeps its meaning. A `let` is the application of a `fn`, so its bindings
-take the same patterns.
+**Destructuring**, as in JavaScript (`const [x, y] = point`), is left to the second compiler (see
+[generation one](#generation-one--the-two-languages)). The parameters of a `fn` are a pattern of the
+operands of a call, and a pattern is a name, which takes a whole value, or patterns between
+brackets, which take a sequence apart, element by element, as in `(fn [[x1 y1] [x2 y2]] ...)`. A
+Lisp-0 `fn` is the case of a name, which takes the list of the operands, or of names between
+brackets, so it keeps its meaning. A `let` is made of applications of `fn`, so its bindings take the
+same patterns.
 
-* A pattern is strict, as Lisp-0's arity is: a value of another type or length is an error, where
-  JavaScript gives `undefined` for a missing element and ignores one too many. A function's
-  parameters are therefore written in parentheses: `(fn [a b] ...)` takes a vector, which only
-  `(apply f v)` passes.
-* A rest is written `(a b & rest)`, with the `&` that Lisp-0 reserves. `(a . rest)` cannot be: `.`
-  is a symbol character, so in Lisp-0 that is a function of three parameters.
+* A bracketed pattern takes a list and a vector alike, as in Clojure: the brackets are the syntax of
+  a sequence of patterns, not the type of what it matches.
+* A pattern is strict, as Lisp-0's arity is: a sequence of another length, or a value that is not a
+  sequence, is an error, where JavaScript gives `undefined` for a missing element and ignores one
+  too many.
+* A rest is written `[a b & rest]`, with the `&` that Lisp-0 reserves.
 * No name is repeated anywhere in a pattern.
-* A mismatch is an error, never a choice between clauses: a form that chooses a clause by matching
-  is a form of its own. Clojure's `(fn ([x] ...) ([x y] ...))` reads here as one nested pattern.
+* A mismatch is an error, never a choice between clauses. Clojure's `(fn ([x] ...) ([x y] ...))`,
+  which chooses by the number of arguments, has no meaning in Lisp-0, so it can be added.
 * The list of the operands is made only when a name takes it whole. Otherwise a call passes its
   operands as it does now, and the parts of an argument are taken without allocating.
 
@@ -409,10 +409,16 @@ in 0–127 is built from a bytevector with `bytes->string`.
 
 **Symbol alphabet and reserved syntax.** A Lisp-0 symbol contains only letters, digits and
 `- ? ! * + / < > = .`, and does not start like an integer (see Literals). Besides these, the reader
-accepts `(`, `)`, `'`, `"` and `;`. These and the blanks end a symbol, so `a'b` reads as the symbol
-`a`, a quote and the symbol `b`. Every other ASCII punctuation character is rejected outside strings
-and comments. That reserves `[ ] { } : # @ ^ ~ & % $ | \ _`, the backquote and the comma, so the
-later languages can give them a meaning without changing any Lisp-0 program.
+accepts `(`, `)`, `[`, `]`, `'`, `"` and `;`. These and the blanks end a symbol, so `a'b` reads as
+the symbol `a`, a quote and the symbol `b`. Every other ASCII punctuation character is rejected
+outside strings and comments. That reserves `{ } : # @ ^ ~ & % $ | \ _`, the backquote and the
+comma, so the later languages can give them a meaning without changing any Lisp-0 program.
+
+**Brackets** hold the parameters of a `fn`, as they do in the full language, so that no language has
+two ways to write them. Anywhere else, a quoted datum included, they are a malformed special form,
+which leaves `[a b]` for the vectors of the later languages. They are syntax alone: no vector is
+made, and the operands of a call are passed on the stack. The interpreter reads them as it does
+parentheses, and the compiler tells them apart.
 
 **Literals.** An integer is an optional sign, `+` or `-`, and then decimal digits or, after `0x` in
 lower case, hexadecimal digits in either case. A word that starts like an integer, with an optional
@@ -428,15 +434,15 @@ fit a fixnum is an error. In a string, `\n`, `\\` and `\"` are the only escapes.
   definitions of the [duals](#source-files-and-who-runs-them) are not redefinitions: in compiled
   code a dual has no other definition.
 * A `let` is the application of a `fn`: `(let ((name value) ...) body ...)` is
-  `((fn (name ...) body ...) value ...)`, so its bindings do not see each other.
+  `((fn [name ...] body ...) value ...)`, so its bindings do not see each other.
 
 This keeps closure conversion a flat copy of captured values, with no assignment conversion and no
 letrec. Local recursive helpers are written as top-level definitions. The middle language adds local
 mutation, with assignment conversion (boxing variables that are both captured and assigned), which
 does not affect the bootstrap.
 
-**Arity.** A function whose parameters are a list has a fixed number of them, and calling it with
-another number is an error. One whose parameters are a name takes any number of arguments.
+**Arity.** A function whose parameters are between brackets has a fixed number of them, and calling
+it with another number is an error. One whose parameters are a name takes any number of arguments.
 Primitives have a fixed number: `+` takes two operands.
 
 **Evaluation order is left to right.** A call evaluates its operator, then its operands, then checks
@@ -505,18 +511,18 @@ itself:
 | 13     | `unterminated string`    | the file ends inside a string                     |
 | 14     | `bad integer`            | a word that starts like an integer but is not one |
 | 15     | `integer out of range`   | a literal that does not fit a fixnum              |
-| 16     | `unbalanced form`        | an unclosed list, a stray `)`, a lone `'`         |
-| 17     | `malformed special form` | wrong shape, inner `def`                          |
+| 16     | `unbalanced form`        | an unclosed list, a stray `)` or `]`, a lone `'`  |
+| 17     | `malformed special form` | wrong shape, inner `def`, misplaced brackets      |
 | 18     | `reserved name`          | a reserved name used as a variable                |
 | 19     | `already defined`        | `def` of a defined name                           |
 
 The compiler rejects all of them before anything runs.
 **The interpreter checks only what it cannot read on or take a form apart without**: a string or a
-list that the file ends in (13 and 16), a stray `)` or a lone `'` (16), and a special form with a
-part missing, one too many, or something else where a name or a list belongs (17). The rest need
-code of their own, and the interpreter leaves them out: a byte, an escape or an integer that Lisp-0
-does not allow (10 to 12, 14 and 15), the rest of 17, and 18 and 19. Under the interpreter a program
-that makes one of them is undefined. The bootstrap never runs one, because stage 1 compiles
+list that the file ends in (13 and 16), a stray `)` or `]` or a lone `'` (16), and a special form
+with a part missing, one too many, or something else where a name or a list belongs (17). The rest
+need code of their own, and the interpreter leaves them out: a byte, an escape or an integer that
+Lisp-0 does not allow (10 to 12, 14 and 15), the rest of 17, and 18 and 19. Under the interpreter a
+program that makes one of them is undefined. The bootstrap never runs one, because stage 1 compiles
 everything that the interpreter runs, and the compiler rejects it there. The differential corpus
 therefore tests these errors against lc1 alone.
 
@@ -686,8 +692,8 @@ serves people writing Lisp belong in compiled code, never here, however little C
   compiler's source changes, not the interpreter.
 * **No optimization.** A variable is looked up by walking the environment frames each time. If stage
   1 is too slow, the compiler's source changes.
-* **A reader for Lisp-0 only**: parentheses, `'`, symbols, integers, strings and comments, with no
-  check of the bytes, escapes and integers that Lisp-0 allows.
+* **A reader for Lisp-0 only**: parentheses, brackets, `'`, symbols, integers, strings and comments,
+  with no check of the bytes, escapes and integers that Lisp-0 allows.
 * **Eight special forms and about thirty-five primitives**, of fixed arity.
 * **Nothing that Lisp-0 code can do.** No list library, no string comparison, no hash tables: these
   are in the prelude.
@@ -841,7 +847,7 @@ Code generation notes
   it is evaluated, and kept in a slot of its own, so the static data holds no address and the
   executable runs wherever it is loaded.
 * **Inline primitives.** A call of a primitive by its name is emitted inline. Its value as a
-  function is, for `+`, `(fn (a b) (+ a b))`, compiled like any other.
+  function is, for `+`, `(fn [a b] (+ a b))`, compiled like any other.
 
 
 Compilation into memory

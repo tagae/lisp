@@ -195,7 +195,7 @@ static value make_closure(value operands, value environment) {
     check_parts(operands, 2, NO_LIMIT);
     parameters = pair_first(operands);
     body = pair_rest(operands);
-    /* A list of names, or a name, which takes all the arguments as a list. */
+    /* Names between brackets, which the reader gives as a list, or one that takes all arguments. */
     if (!has_type(parameters, TYPE_SYMBOL)) {
         check_list(parameters);
         for (x = parameters; x != NIL; x = pair_rest(x)) {

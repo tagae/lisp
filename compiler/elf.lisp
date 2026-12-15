@@ -14,7 +14,7 @@
 (def elf-code-offset (align-up (+ elf-header-length (* 3 elf-program-header-length)) 16))
 
 (def elf-header
-  (fn (entry)
+  (fn [entry]
     (list 127
           (string->bytes "ELF")
           2 ; 64 bits,
@@ -36,7 +36,7 @@
           (little-16 0))))
 
 (def elf-program-header
-  (fn (kind flags offset address length alignment)
+  (fn [kind flags offset address length alignment]
     (list (little-32 kind)
           (little-32 flags)
           (little-64 offset)
@@ -48,7 +48,7 @@
 
 ; The executable of an assembly, as a bytevector.
 (def elf-executable
-  (fn (assembly)
+  (fn [assembly]
     (let ((data (assembly-data assembly)))
       (let ((text-length (+ elf-code-offset (bytes-length (assembly-code assembly)))))
         (let ((data-offset (align-up text-length elf-alignment)))

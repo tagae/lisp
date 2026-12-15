@@ -14,26 +14,26 @@
 
 ; The system to compile for, which the code of an architecture may differ on.
 (def target-system (array 1)) ; A cell: `macos` or `linux`.
-(def macos? (fn () (identical? (array-get target-system 0) 'macos)))
-(def per-system (fn (macos linux) (if (macos?) macos linux)))
+(def macos? (fn [] (identical? (array-get target-system 0) 'macos)))
+(def per-system (fn [macos linux] (if (macos?) macos linux)))
 
 (def parameter-names '(a b c))
 
 (def take
-  (fn (list count)
+  (fn [list count]
     (if (< 0 count) (pair (first list) (take (rest list) (- count 1))))))
 
 ; The definition of an inline primitive as a function, for when it is passed around: its body is a
 ; call of itself, which is generated inline.
 (def primitive-definition
-  (fn (entry)
+  (fn [entry]
     (let ((name (first entry))
           (parameters (take parameter-names (second entry))))
-      (list 'def name (list 'fn parameters (pair name parameters))))))
+      (list 'def name (list 'fn (pair bracket parameters) (pair name parameters))))))
 
 ; The executable, as a bytevector, of the forms of a program, which have passed the checks.
 (def compile-program
-  (fn (target forms)
+  (fn [target forms]
     (let ((program (append (map primitive-definition inline-primitives) forms)))
       (begin-program! target program)
       (let ((assembly (assemble (list (emit-start-up)
@@ -43,24 +43,24 @@
         (if (macos?) (mach-o-executable assembly) (elf-executable assembly))))))
 
 (def read-files
-  (fn (paths forms)
+  (fn [paths forms]
     (if paths
         (read-files (rest paths) (append forms (read-source (read-file (first paths)))))
         forms)))
 
 (def usage
-  (fn ()
+  (fn []
     (print-error "usage: -- macos|linux output file...\n")
     (exit 2)))
 
 (def target-named
-  (fn (name)
+  (fn [name]
     (cond ((string=? name "macos") 'macos)
           ((string=? name "linux") 'linux)
           (t (usage)))))
 
 (def compile-command
-  (fn (words)
+  (fn [words]
     (if (< (length words) 3) (usage))
     (let ((target (target-named (first words)))
           (forms (read-files (rest (rest words)) nil)))

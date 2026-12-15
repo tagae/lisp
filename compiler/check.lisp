@@ -29,67 +29,67 @@
 
 ; The entry of the name in a list of (name arity), or `nil`.
 (def entry-of
-  (fn (name entries)
+  (fn [name entries]
     (cond ((not entries) nil)
           ((identical? name (first (first entries))) (first entries))
           (t (entry-of name (rest entries))))))
 
 ; `set!` has no meaning in Lisp-0, and is kept for the later languages.
 (def reserved?
-  (fn (name)
+  (fn [name]
     (or (member? name special-forms)
         (entry-of name compile-only-primitives)
         (identical? name 'set!)
         (identical? name 't))))
 
-(def malformed (fn () (compile-error 17 "malformed special form")))
-(def reserved-name (fn () (compile-error 18 "reserved name")))
+(def malformed (fn [] (compile-error 17 "malformed special form")))
+(def reserved-name (fn [] (compile-error 18 "reserved name")))
 
 ; Fails unless the list has from `least` to `most` elements. `most` may be `nil`, for no limit.
 (def check-count
-  (fn (list least most)
+  (fn [list least most]
     (let ((count (length list)))
       (if (or (< count least) (and most (< most count))) (malformed)))))
 
 (def check-list
-  (fn (x)
+  (fn [x]
     (if (and x (not (pair? x))) (malformed))))
 
 ; Fails unless x can name a variable.
 (def check-name
-  (fn (x)
+  (fn [x]
     (cond ((not x) (reserved-name))
           ((not (symbol? x)) (malformed))
           ((reserved? x) (reserved-name)))))
 
 (def check-all
-  (fn (expressions)
+  (fn [expressions]
     (cond (expressions
            (check-expression (first expressions))
            (check-all (rest expressions))))))
 
 (def check-parameters
-  (fn (parameters seen)
+  (fn [parameters seen]
     (cond (parameters
            (check-name (first parameters))
            (if (member? (first parameters) seen) (malformed))
            (check-parameters (rest parameters) (pair (first parameters) seen))))))
 
-; The parameters are a list of names, or a name, which takes all the arguments as a list. The body
-; is one expression or more.
+; The parameters are names between brackets, or a name, which takes all the arguments as a list. The
+; body is one expression or more.
 (def check-function
-  (fn (operands)
+  (fn [operands]
     (let ((parameters (first operands)))
       (check-count operands 2 nil)
       (cond ((symbol? parameters) (check-name parameters))
-            (t (check-list parameters)
-               (check-parameters parameters nil)))
+            ((bracketed? parameters) (check-parameters (rest parameters) nil))
+            (t (malformed)))
       (check-all (rest operands)))))
 
 ; The bindings and their values, in the order of the source. `names` are those of the bindings
 ; before them.
 (def check-bindings
-  (fn (bindings names)
+  (fn [bindings names]
     (if bindings
         (let ((binding (first bindings)))
           (check-list binding)
@@ -100,7 +100,7 @@
           (check-bindings (rest bindings) (pair (first binding) names))))))
 
 (def check-let
-  (fn (operands)
+  (fn [operands]
     (check-count operands 2 nil)
     (check-list (first operands))
     (check-bindings (first operands) nil)
@@ -108,7 +108,7 @@
 
 ; A clause is a test and one expression or more.
 (def check-clauses
-  (fn (clauses)
+  (fn [clauses]
     (cond (clauses
            (check-list (first clauses))
            (check-count (first clauses) 2 nil)
@@ -116,18 +116,30 @@
            (check-clauses (rest clauses))))))
 
 (def check-call
-  (fn (form)
+  (fn [form]
     (let ((entry (entry-of (first form) compile-only-primitives)))
       (cond (entry
              (check-count (rest form) (second entry) (second entry))
              (check-all (rest form)))
             (t (check-all form))))))
 
+; Brackets have no meaning in a datum, nor as an expression: there, they are left for the vectors of
+; the later languages.
+(def check-datum
+  (fn [x]
+    (cond ((bracketed? x) (malformed))
+          ((pair? x)
+           (check-datum (first x))
+           (check-datum (rest x))))))
+
 (def check-form
-  (fn (form)
+  (fn [form]
     (let ((head (first form))
           (operands (rest form)))
-      (cond ((identical? head 'quote) (check-count operands 1 1))
+      (cond ((identical? head bracket) (malformed))
+            ((identical? head 'quote)
+             (check-count operands 1 1)
+             (check-datum (first operands)))
             ((identical? head 'if)
              (check-count operands 2 3)
              (check-all operands))
@@ -139,14 +151,14 @@
             (t (check-call form))))))
 
 (def check-expression
-  (fn (x)
+  (fn [x]
     (cond ((symbol? x) (if (and (reserved? x) (not (identical? x 't))) (reserved-name)))
           ((pair? x) (check-form x)))))
 
 ; `defined` is a list of the names of the globals that have a definition. Gives it with the name of
 ; this one in front.
 (def check-definition
-  (fn (operands defined)
+  (fn [operands defined]
     (check-count operands 2 2)
     (check-name (first operands))
     (if (member? (first operands) defined)
@@ -155,7 +167,7 @@
     (pair (first operands) defined)))
 
 (def check-top-level
-  (fn (forms defined)
+  (fn [forms defined]
     (if forms
         (let ((form (first forms)))
           (cond ((and (pair? form) (identical? (first form) 'def))
@@ -165,4 +177,4 @@
 
 ; Fails at the first thing wrong in the forms of a program, in their order.
 (def check-program
-  (fn (forms) (check-top-level forms (map first inline-primitives))))
+  (fn [forms] (check-top-level forms (map first inline-primitives))))

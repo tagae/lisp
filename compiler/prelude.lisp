@@ -5,112 +5,112 @@
 ; however long what it goes through: the stack is limited, and the length of a list is not. Nothing
 ; is ever freed, so a function allocates no more than it has to.
 
-(def not (fn (x) (if x nil t)))
+(def not (fn [x] (if x nil t)))
 
 ; Numbers. Equal integers are `identical?`, and `<` is a primitive.
 
-(def > (fn (a b) (< b a)))
-(def <= (fn (a b) (not (< b a))))
-(def >= (fn (a b) (not (< a b))))
+(def > (fn [a b] (< b a)))
+(def <= (fn [a b] (not (< b a))))
+(def >= (fn [a b] (not (< a b))))
 
 ; Lists.
 
 ; Its arguments, as a list.
 (def list (fn elements elements))
 
-(def second (fn (list) (first (rest list))))
-(def third (fn (list) (first (rest (rest list)))))
+(def second (fn [list] (first (rest list))))
+(def third (fn [list] (first (rest (rest list)))))
 
 (def length-from
-  (fn (list count)
+  (fn [list count]
     (if list (length-from (rest list) (+ count 1)) count)))
-(def length (fn (list) (length-from list 0)))
+(def length (fn [list] (length-from list 0)))
 
 ; The elements of `list` in reverse order, followed by `tail`.
 (def reverse-onto
-  (fn (list tail)
+  (fn [list tail]
     (if list (reverse-onto (rest list) (pair (first list) tail)) tail)))
-(def reverse (fn (list) (reverse-onto list nil)))
+(def reverse (fn [list] (reverse-onto list nil)))
 
-(def append (fn (front back) (reverse-onto (reverse front) back)))
+(def append (fn [front back] (reverse-onto (reverse front) back)))
 
 ; (f element) for each element, from the first on.
 (def map-reversed
-  (fn (f list results)
+  (fn [f list results]
     (if list (map-reversed f (rest list) (pair (f (first list)) results)) results)))
-(def map (fn (f list) (reverse (map-reversed f list nil))))
+(def map (fn [f list] (reverse (map-reversed f list nil))))
 
 ; Whether an element of the list is `identical?` to x.
 (def member?
-  (fn (x list)
+  (fn [x list]
     (and list (or (identical? x (first list)) (member? x (rest list))))))
 
 ; Strings and bytevectors.
 
 (def string-equal-from?
-  (fn (a b i)
+  (fn [a b i]
     (or (identical? i (string-length a))
         (and (identical? (string-byte a i) (string-byte b i))
              (string-equal-from? a b (+ i 1))))))
 (def string=?
-  (fn (a b)
+  (fn [a b]
     (and (identical? (string-length a) (string-length b))
          (string-equal-from? a b 0))))
 
 ; Writes the bytes of `string` into `target`, from its index `at` on.
 (def string-copy-from!
-  (fn (string target at i)
+  (fn [string target at i]
     (cond ((< i (string-length string))
            (bytes-set! target (+ at i) (string-byte string i))
            (string-copy-from! string target at (+ i 1))))))
-(def string-copy! (fn (string target at) (string-copy-from! string target at 0)))
+(def string-copy! (fn [string target at] (string-copy-from! string target at 0)))
 
 ; Writes the first `count` bytes of `source` into `target`, from its index `at` on. The two must not
 ; be the same bytevector.
 (def bytes-copy-from!
-  (fn (source target at count i)
+  (fn [source target at count i]
     (cond ((< i count)
            (bytes-set! target (+ at i) (bytes-get source i))
            (bytes-copy-from! source target at count (+ i 1))))))
 (def bytes-copy!
-  (fn (source target at count) (bytes-copy-from! source target at count 0)))
+  (fn [source target at count] (bytes-copy-from! source target at count 0)))
 
 (def string->bytes
-  (fn (string)
+  (fn [string]
     (let ((copy (bytes (string-length string))))
       (string-copy! string copy 0)
       copy)))
 
 ; A number from 0 to 2^30 - 1 that depends only on the bytes of the string.
 (def string-hash-from
-  (fn (string i hash)
+  (fn [string i hash]
     (if (< i (string-length string))
         (string-hash-from string
                           (+ i 1)
                           (bit-and (+ (* hash 31) (string-byte string i)) 0x3FFFFFFF))
         hash)))
-(def string-hash (fn (string) (string-hash-from string 0 0)))
+(def string-hash (fn [string] (string-hash-from string 0 0)))
 
 ; Buffers: sequences of bytes that grow at the end. A buffer is an array of a bytevector, which may
 ; be longer than what it holds, and of the number of bytes that it holds. An index is below that
 ; number.
 
 (def buffer
-  (fn ()
+  (fn []
     (let ((new (array 2)))
       (array-set! new 0 (bytes 16))
       (array-set! new 1 0)
       new)))
-(def buffer-length (fn (buffer) (array-get buffer 1)))
-(def buffer-get (fn (buffer i) (bytes-get (array-get buffer 0) i)))
+(def buffer-length (fn [buffer] (array-get buffer 1)))
+(def buffer-get (fn [buffer i] (bytes-get (array-get buffer 0) i)))
 
 (def capacity-for
-  (fn (capacity needed)
+  (fn [capacity needed]
     (if (< capacity needed) (capacity-for (* capacity 2) needed) capacity)))
 
 ; Makes room for `count` bytes more.
 (def buffer-reserve!
-  (fn (buffer count)
+  (fn [buffer count]
     (let ((old (array-get buffer 0))
           (needed (+ (buffer-length buffer) count)))
       (if (< (bytes-length old) needed)
@@ -119,30 +119,30 @@
             (array-set! buffer 0 new))))))
 
 (def buffer-push!
-  (fn (buffer byte)
+  (fn [buffer byte]
     (buffer-reserve! buffer 1)
     (bytes-set! (array-get buffer 0) (buffer-length buffer) byte)
     (array-set! buffer 1 (+ (buffer-length buffer) 1))))
 
 ; The first `count` bytes of `source`.
 (def buffer-add-prefix!
-  (fn (buffer source count)
+  (fn [buffer source count]
     (buffer-reserve! buffer count)
     (bytes-copy! source (array-get buffer 0) (buffer-length buffer) count)
     (array-set! buffer 1 (+ (buffer-length buffer) count))))
 (def buffer-add-bytes!
-  (fn (buffer source) (buffer-add-prefix! buffer source (bytes-length source))))
+  (fn [buffer source] (buffer-add-prefix! buffer source (bytes-length source))))
 
 ; What the buffer holds, as a new bytevector of that length.
 (def buffer->bytes
-  (fn (buffer)
+  (fn [buffer]
     (let ((copy (bytes (buffer-length buffer))))
       (bytes-copy! (array-get buffer 0) copy 0 (buffer-length buffer))
       copy)))
 
 ; What the buffer holds, as a string. All of it must be ASCII.
 (def buffer->string
-  (fn (buffer) (bytes->string (array-get buffer 0) (buffer-length buffer))))
+  (fn [buffer] (bytes->string (array-get buffer 0) (buffer-length buffer))))
 
 ; Tables from strings to values, by the contents of the string. A table is an array of the number of
 ; its keys, an array of keys and an array of values, the two of a size that is a power of two. A key
@@ -150,33 +150,33 @@
 ; A table cannot be gone through, so that nothing can come to depend on the order of its slots.
 
 (def table-of-size
-  (fn (size)
+  (fn [size]
     (let ((new (array 3)))
       (array-set! new 0 0)
       (array-set! new 1 (array size))
       (array-set! new 2 (array size))
       new)))
-(def table (fn () (table-of-size 8)))
+(def table (fn [] (table-of-size 8)))
 
 ; The slot of `key`, or the free slot where it would go.
 (def probe
-  (fn (keys key slot)
+  (fn [keys key slot]
     (let ((found (array-get keys slot)))
       (if (or (not found) (string=? found key))
           slot
           (probe keys key (bit-and (+ slot 1) (- (array-length keys) 1)))))))
 (def table-slot
-  (fn (table key)
+  (fn [table key]
     (let ((keys (array-get table 1)))
       (probe keys key (bit-and (string-hash key) (- (array-length keys) 1))))))
 
 ; The value of the key, or `nil` if it has none.
 (def table-get
-  (fn (table key)
+  (fn [table key]
     (array-get (array-get table 2) (table-slot table key))))
 
 (def table-move!
-  (fn (from to slot)
+  (fn [from to slot]
     (if (< slot (array-length (array-get from 1)))
         (let ((key (array-get (array-get from 1) slot)))
           (if key (table-set! to key (array-get (array-get from 2) slot)))
@@ -184,7 +184,7 @@
 
 ; Doubles the number of slots.
 (def table-grow!
-  (fn (table)
+  (fn [table]
     (let ((larger (table-of-size (* 2 (array-length (array-get table 1))))))
       (table-move! table larger 0)
       (array-set! table 1 (array-get larger 1))
@@ -192,7 +192,7 @@
 
 ; A table is never more than half full, which keeps the searches short.
 (def table-set!
-  (fn (table key value)
+  (fn [table key value]
     (let ((slot (table-slot table key)))
       (array-set! (array-get table 2) slot value)
       (cond ((not (array-get (array-get table 1) slot))
@@ -203,18 +203,18 @@
 
 ; Output.
 
-(def print (fn (string) (write 1 (string->bytes string))))
-(def print-error (fn (string) (write 2 (string->bytes string))))
+(def print (fn [string] (write 1 (string->bytes string))))
+(def print-error (fn [string] (write 2 (string->bytes string))))
 
 ; Arrays.
 
 (def array-fill-from!
-  (fn (array list i)
+  (fn [array list i]
     (cond (list
            (array-set! array i (first list))
            (array-fill-from! array (rest list) (+ i 1)))
           (t array))))
-(def list->array (fn (list) (array-fill-from! (array (length list)) list 0)))
+(def list->array (fn [list] (array-fill-from! (array (length list)) list 0)))
 
 ; SHA-256, on 32-bit words held in fixnums. It allocates a few small objects for each call, and
 ; nothing for each block of 64 bytes.
@@ -230,25 +230,25 @@
       0x19a4c116 0x1e376c08 0x2748774c 0x34b0bcb5 0x391c0cb3 0x4ed8aa4a 0x5b9cca4f 0x682e6ff3
       0x748f82ee 0x78a5636f 0x84c87814 0x8cc70208 0x90befffa 0xa4506ceb 0xbef9a3f7 0xc67178f2)))
 
-(def xor (fn (a b) (- (bit-or a b) (bit-and a b))))
-(def xor3 (fn (a b c) (xor a (xor b c))))
-(def sum32 (fn (a b) (bit-and (+ a b) 0xFFFFFFFF)))
+(def xor (fn [a b] (- (bit-or a b) (bit-and a b))))
+(def xor3 (fn [a b c] (xor a (xor b c))))
+(def sum32 (fn [a b] (bit-and (+ a b) 0xFFFFFFFF)))
 
 ; Rotates a 32-bit word to the right. It masks before it shifts left, to stay in the fixnum range.
 (def rotate32
-  (fn (word count)
+  (fn [word count]
     (bit-or (shift-right word count)
             (shift-left (bit-and word (- (shift-left 1 count) 1)) (- 32 count)))))
 
 ; The 32-bit word at `at`, most significant byte first.
 (def big-endian-32
-  (fn (bytes at)
+  (fn [bytes at]
     (bit-or (bit-or (shift-left (bytes-get bytes at) 24)
                     (shift-left (bytes-get bytes (+ at 1)) 16))
             (bit-or (shift-left (bytes-get bytes (+ at 2)) 8)
                     (bytes-get bytes (+ at 3))))))
 (def set-big-endian-32!
-  (fn (bytes at word)
+  (fn [bytes at word]
     (bytes-set! bytes at (shift-right word 24))
     (bytes-set! bytes (+ at 1) (bit-and (shift-right word 16) 255))
     (bytes-set! bytes (+ at 2) (bit-and (shift-right word 8) 255))
@@ -256,13 +256,13 @@
 
 ; The schedule is an array of 64 words: the 16 of the block, and 48 made from them.
 (def sha256-load!
-  (fn (schedule source at i)
+  (fn [schedule source at i]
     (cond ((< i 16)
            (array-set! schedule i (big-endian-32 source (+ at (* i 4))))
            (sha256-load! schedule source at (+ i 1))))))
 
 (def sha256-extend!
-  (fn (schedule i)
+  (fn [schedule i]
     (if (< i 64)
         (let ((early (array-get schedule (- i 15)))
               (late (array-get schedule (- i 2))))
@@ -276,10 +276,10 @@
           (sha256-extend! schedule (+ i 1))))))
 
 (def sha256-add!
-  (fn (state i word) (array-set! state i (sum32 (array-get state i) word))))
+  (fn [state i word] (array-set! state i (sum32 (array-get state i) word))))
 
 (def sha256-rounds!
-  (fn (state schedule i a b c d e f g h)
+  (fn [state schedule i a b c d e f g h]
     (cond ((< i 64)
            (let ((one (sum32 (sum32 h (xor3 (rotate32 e 6) (rotate32 e 11) (rotate32 e 25)))
                              (sum32 (xor (bit-and e f) (bit-and (- 0xFFFFFFFF e) g))
@@ -299,7 +299,7 @@
 
 ; Takes the 64 bytes at `at` into the state.
 (def sha256-block!
-  (fn (state schedule source at)
+  (fn [state schedule source at]
     (sha256-load! schedule source at 0)
     (sha256-extend! schedule 16)
     (sha256-rounds! state schedule 0
@@ -308,13 +308,13 @@
                     (array-get state 6) (array-get state 7))))
 
 (def sha256-blocks!
-  (fn (state schedule source at count)
+  (fn [state schedule source at count]
     (cond ((< 0 count)
            (sha256-block! state schedule source at)
            (sha256-blocks! state schedule source (+ at 64) (- count 1))))))
 
 (def copy-range!
-  (fn (source from target count i)
+  (fn [source from target count i]
     (cond ((< i count)
            (bytes-set! target i (bytes-get source (+ from i)))
            (copy-range! source from target count (+ i 1))))))
@@ -322,7 +322,7 @@
 ; The end of the message, padded to one block or two: what is left of it, the byte 0x80, zeros and
 ; the length of the whole message in bits, in 8 bytes.
 (def sha256-finish!
-  (fn (state schedule source at left length)
+  (fn [state schedule source at left length]
     (let ((end (bytes 128))
           (blocks (if (< left 56) 1 2)))
       (copy-range! source at end left 0)
@@ -332,7 +332,7 @@
       (sha256-blocks! state schedule end 0 blocks))))
 
 (def sha256-digest-from!
-  (fn (state digest i)
+  (fn [state digest i]
     (cond ((< i 8)
            (set-big-endian-32! digest (* i 4) (array-get state i))
            (sha256-digest-from! state digest (+ i 1)))
@@ -340,7 +340,7 @@
 
 ; The digest, a bytevector of 32 bytes, of the `count` bytes of the bytevector from `start` on.
 (def sha256
-  (fn (source start count)
+  (fn [source start count]
     (let ((state (list->array '(0x6a09e667 0xbb67ae85 0x3c6ef372 0xa54ff53a
                                 0x510e527f 0x9b05688c 0x1f83d9ab 0x5be0cd19)))
           (schedule (array 64))

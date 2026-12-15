@@ -20,7 +20,8 @@ static int is_blank(unsigned char c) { return c == ' ' || c == '\t' || c == '\n'
 
 /* What ends a word, besides the end of the source. */
 static int ends_word(unsigned char c) {
-    return is_blank(c) || c == '(' || c == ')' || c == '\'' || c == '"' || c == ';';
+    return is_blank(c) || c == '(' || c == ')' || c == '[' || c == ']' || c == '\'' || c == '"' ||
+           c == ';';
 }
 
 static int is_digit(unsigned char c) { return c >= '0' && c <= '9'; }
@@ -152,8 +153,8 @@ static value read_word(struct reader *reader) {
 
 static value read_form(struct reader *reader, int depth);
 
-/* The forms up to `)`, from just after `(`. A loop: a long list is not a deep one. */
-static value read_list(struct reader *reader, int depth) {
+/* The forms up to `end`, from just after `(` or `[`. A loop: a long list is not a deep one. */
+static value read_list(struct reader *reader, unsigned char end, int depth) {
     value head = NIL;
     value tail = NIL;
 
@@ -161,7 +162,7 @@ static value read_list(struct reader *reader, int depth) {
         if (!skip_blanks(reader)) {
             fail(ERROR_UNBALANCED_FORM);
         }
-        if (*reader->cursor == ')') {
+        if (*reader->cursor == end) {
             reader->cursor++;
             return head;
         }
@@ -176,8 +177,12 @@ static value read_form(struct reader *reader, int depth) {
     switch (*reader->cursor) {
     case '(':
         reader->cursor++;
-        return read_list(reader, deeper(depth));
+        return read_list(reader, ')', deeper(depth));
+    case '[':
+        reader->cursor++;
+        return read_list(reader, ']', deeper(depth));
     case ')':
+    case ']':
         break;
     case '\'':
         reader->cursor++;

@@ -8,4 +8,4 @@
 (def runtime-write-flags 577)
 ; arm64 Linux has no `open`: `openat` relative to the working directory, -100, is the same.
 (def runtime-open
-  (fn (path flags mode) (syscall 56 -100 path flags mode 0 0)))
+  (fn [path flags mode] (syscall 56 -100 path flags mode 0 0)))

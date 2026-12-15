@@ -223,7 +223,7 @@ check_result 11 '' 'error: bad character' 'a control character in a comment'
 
 begin 'the arguments of a program'
 source_file echo '
-    (def echo (fn (all)
+    (def echo (fn [all]
       (cond (all (print (string-append (first all) "\n")) (echo (rest all))))))
     (echo (arguments))'
 build "$root/check/support.lisp" "$work/echo.lisp"
@@ -254,7 +254,7 @@ run 7 '' ''
 
 # A program that fills the heap.
 begin 'a program that fills the heap'
-source_file fill '(def fill (fn () (bytes 100000000) (fill))) (fill)'
+source_file fill '(def fill (fn [] (bytes 100000000) (fill))) (fill)'
 build "$work/fill.lisp"
 chmod +x "$work/program"
 run 38 '' 'error: out of memory'

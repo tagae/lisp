@@ -7,7 +7,7 @@
 #     (if nil 1 2)        ; => 2
 #     (print "1\n")       ; writes "1\n"
 #     (quote)             ; error: malformed special form
-#     (fn (a a) 1)        ; error: malformed special form (compiler only)
+#     (fn [a a] 1)        ; error: malformed special form (compiler only)
 #
 # - `=>` gives the value of the example's last form as a datum: a list, a symbol, an integer, a
 #   string or nil. The value must have its shape and contents, as `expect-value` compares them (see

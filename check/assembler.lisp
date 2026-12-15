@@ -2,11 +2,11 @@
 ; instructions of an architecture (check/<architecture>/instructions.lisp) come after these, in one
 ; program, and end it. A check that fails writes its name.
 
-(def expect (fn (name holds) (if holds nil (print (string-append name "\n")))))
-(def is-word (fn (name word expected) (expect name (identical? word expected))))
+(def expect (fn [name holds] (if holds nil (print (string-append name "\n")))))
+(def is-word (fn [name word expected] (expect name (identical? word expected))))
 
 ; The word of the instruction at `index` of linked code.
-(def word-at (fn (code index) (read-32 code (* index 4))))
+(def word-at (fn [code index] (read-32 code (* index 4))))
 
 ; Numbers as bytes.
 (def bs (binary->bytes (little-64 0x123456789AB)))

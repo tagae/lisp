@@ -1,8 +1,9 @@
 Functions
 =========
 
-`fn` makes a function and `def` gives it a name. So `square` below is a function of one parameter,
-`n`. There is no `return`: the value of the body is the result of the call.
+`fn` makes a function and `def` gives it a name. The parameters are between brackets, so `square`
+below is a function of one parameter, `n`. There is no `return`: the value of the body is the result
+of the call.
 
 Arithmetic is made of calls too: `(* n n)` multiplies and `(+ a b)` adds.
 
@@ -11,14 +12,14 @@ as in `print-number` below.
 
 ```lisp
 (def square
-  (fn (n) (* n n)))
+  (fn [n] (* n n)))
 
 (def sum-of-squares
-  (fn (a b) (+ (square a) (square b))))
+  (fn [a b] (+ (square a) (square b))))
 
 ; `print` takes a string, so a number is converted first. The body runs both in order.
 (def print-number
-  (fn (n)
+  (fn [n]
     (print (integer->string n))
     (print "\n")))
 

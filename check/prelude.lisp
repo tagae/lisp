@@ -2,16 +2,16 @@
 ; which are loaded before this file. A check that fails writes its name, and the program ends with
 ; `done`.
 
-(def expect (fn (name holds) (if holds nil (print (string-append name "\n")))))
-(def is (fn (name x y) (expect name (identical? x y))))
-(def is-string (fn (name x y) (expect name (string=? x y))))
+(def expect (fn [name holds] (if holds nil (print (string-append name "\n")))))
+(def is (fn [name x y] (expect name (identical? x y))))
+(def is-string (fn [name x y] (expect name (string=? x y))))
 
 (def same-elements?
-  (fn (a b)
+  (fn [a b]
     (if (and a b)
         (and (identical? (first a) (first b)) (same-elements? (rest a) (rest b)))
         (identical? a b))))
-(def is-list (fn (name x y) (expect name (same-elements? x y))))
+(def is-list (fn [name x y] (expect name (same-elements? x y))))
 
 (expect "not" (and (not nil) (identical? (not 0) nil)))
 (expect ">" (and (> 2 1) (not (> 1 2)) (not (> 1 1))))
@@ -30,7 +30,7 @@
 (is-list "append" (append '(a b) '(c d)) '(a b c d))
 (is-list "append-empty-front" (append nil '(c)) '(c))
 (is-list "append-empty-back" (append '(a) nil) '(a))
-(is-list "map" (map (fn (n) (* n n)) '(1 2 3)) '(1 4 9))
+(is-list "map" (map (fn [n] (* n n)) '(1 2 3)) '(1 4 9))
 (is-list "map-empty" (map not nil) nil)
 (is "reduce" (reduce - 10 '(1 2 3)) 4)
 (is "reduce-empty" (reduce - 10 nil) 10)
@@ -39,11 +39,11 @@
 
 ; `map` applies its function from the first element on.
 (def seen (array 1))
-(map (fn (x) (array-set! seen 0 (pair x (array-get seen 0)))) '(a b c))
+(map (fn [x] (array-set! seen 0 (pair x (array-get seen 0)))) '(a b c))
 (is-list "map-order" (array-get seen 0) '(c b a))
 
 ; Lists far longer than the stack is deep.
-(def count-down (fn (n list) (if (< 0 n) (count-down (- n 1) (pair n list)) list)))
+(def count-down (fn [n list] (if (< 0 n) (count-down (- n 1) (pair n list)) list)))
 (def long (count-down 100000 nil))
 (is "long-length" (length long) 100000)
 (is "long-reverse" (first (reverse long)) 100000)
@@ -86,12 +86,12 @@
 (is "buffer-grows-at-once-end" (buffer-get b 74) 57)
 (is "buffer-grows-at-once-start" (buffer-get b 0) 65)
 (def push-many
-  (fn (buffer i count)
+  (fn [buffer i count]
     (cond ((< i count)
            (buffer-push! buffer (remainder i 251))
            (push-many buffer (+ i 1) count)))))
 (def holds-many?
-  (fn (buffer i)
+  (fn [buffer i]
     (or (identical? i (buffer-length buffer))
         (and (identical? (buffer-get buffer i) (remainder i 251))
              (holds-many? buffer (+ i 1))))))
@@ -126,12 +126,12 @@
 (is "table-replace" (table-get small "a") 4)
 
 (def fill-table
-  (fn (table i count)
+  (fn [table i count]
     (cond ((< i count)
            (table-set! table (integer->string i) i)
            (fill-table table (+ i 1) count)))))
 (def table-holds?
-  (fn (table i count)
+  (fn [table i count]
     (or (identical? i count)
         (and (identical? (table-get table (integer->string i)) i)
              (table-holds? table (+ i 1) count)))))
@@ -150,16 +150,16 @@
 (is "list->array-empty" (array-length (list->array nil)) 0)
 
 ; SHA-256, against digests made by another implementation.
-(def hex-digit (fn (n) (string-byte "0123456789abcdef" n)))
+(def hex-digit (fn [n] (string-byte "0123456789abcdef" n)))
 (def hex-from
-  (fn (bytes text i)
+  (fn [bytes text i]
     (cond ((< i (bytes-length bytes))
            (buffer-push! text (hex-digit (shift-right (bytes-get bytes i) 4)))
            (buffer-push! text (hex-digit (bit-and (bytes-get bytes i) 15)))
            (hex-from bytes text (+ i 1)))
           (t (buffer->string text)))))
-(def digest (fn (bytes start count) (hex-from (sha256 bytes start count) (buffer) 0)))
-(def digest-of (fn (string) (digest (string->bytes string) 0 (string-length string))))
+(def digest (fn [bytes start count] (hex-from (sha256 bytes start count) (buffer) 0)))
+(def digest-of (fn [string] (digest (string->bytes string) 0 (string-length string))))
 
 (is-string "sha256-empty"
            (digest-of "")
@@ -175,13 +175,13 @@
 ; does not start at 0.
 (def counting (bytes 10000))
 (def count-into
-  (fn (bytes i)
+  (fn [bytes i]
     (cond ((< i (bytes-length bytes))
            (bytes-set! bytes i (remainder i 251))
            (count-into bytes (+ i 1))))))
 (count-into counting 0)
 (def is-digest
-  (fn (start count expected)
+  (fn [start count expected]
     (expect (string-append "sha256-of-" (integer->string count))
             (string=? (digest counting start count) expected))))
 (is-digest 0 1 "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d")

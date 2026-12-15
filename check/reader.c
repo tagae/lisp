@@ -61,6 +61,8 @@ static void check_forms(void) {
     CHECK_READ("1152921504606846975 -1152921504606846976",
                "(1152921504606846975 -1152921504606846976)");
     CHECK_READ("\"\" \"a b\" \"\\\"\\\\\\n\"", "(\"\" \"a b\" \"\\\"\\\\\\n\")");
+    CHECK_READ("[]", "(())");
+    CHECK_READ("[a (b [c]) d]", "((a (b (c)) d))");
     CHECK_READ("'a", "((quote a))");
     CHECK_READ("''a", "((quote (quote a)))");
     CHECK_READ("'(a 'b) c", "((quote (a (quote b))) c)");
@@ -68,8 +70,8 @@ static void check_forms(void) {
     CHECK_READ("nil (nil) 'nil", "(() (()) (quote ()))");
     CHECK_READ("nils ni NIL t", "(nils ni NIL t)");
 
-    /* What ends a word: blanks, parentheses, quotes and comments. */
-    CHECK_READ("a'b a(b)c a\"b\"", "(a (quote b) a (b) c a \"b\")");
+    /* What ends a word: blanks, parentheses, brackets, quotes and comments. */
+    CHECK_READ("a'b a(b)c a\"b\" a[b]c", "(a (quote b) a (b) c a \"b\" a (b) c)");
     CHECK_READ("a\rb\tc ;d\re\nf", "(a b c f)");
     CHECK_READ("foo-bar? *x* a/b <= x.y A1 + - -x +x +-1 ...",
                "(foo-bar? *x* a/b <= x.y A1 + - -x +x +-1 ...)");

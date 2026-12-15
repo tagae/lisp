@@ -7,21 +7,28 @@
 16 (')
 16 a '
 16 ) [
+16 ( [
+16 ]
+16 [a
+16 (a]
+16 [a)
+16 (fn [a) a)
+16 [']
 30 x
 30 (f)
-30 (def f (fn () x)) (f)
+30 (def f (fn [] x)) (f)
 30 (x (print "no"))
 31 (1)
 31 ("f")
 31 ('pair 1 2)
 31 (nil)
-31 (def f (fn () (1))) (f)
+31 (def f (fn [] (1))) (f)
 32 (pair 1)
 32 (pair 1 2 3)
-32 ((fn () 1) 2)
-32 ((fn (a) a))
-32 ((fn (a b) a) 1)
-32 (def f (fn (a) ((fn (b c) b) a))) (f 1)
+32 ((fn [] 1) 2)
+32 ((fn [a] a))
+32 ((fn [a b] a) 1)
+32 (def f (fn [a] ((fn [b c] b) a))) (f 1)
 32 (+ 1)
 32 (arguments 1)
 33 (first 1)
@@ -86,10 +93,10 @@
 36 (quotient 1 0)
 35 (shift-left 1 64)
 35 (shift-right 1 -1)
-37 (def f (fn () (pair 1 (f)))) (f)
-37 (def f (fn () (f) 1)) (f)
-37 (def f (fn (a b c) (f a b (f a b c)))) (f 1 2 3)
-37 (def f (fn () (let ((a (f))) a))) (f)
+37 (def f (fn [] (pair 1 (f)))) (f)
+37 (def f (fn [] (f) 1)) (f)
+37 (def f (fn [a b c] (f a b (f a b c)))) (f 1 2 3)
+37 (def f (fn [] (let ((a (f))) a))) (f)
 38 (bytes 1152921504606846975)
 38 (array 1152921504606846975)
 39 (read-file "/nonexistent/file")

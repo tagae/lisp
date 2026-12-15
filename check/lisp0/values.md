@@ -208,6 +208,6 @@ Primitives as values
 A primitive is a value like any other: it can be passed and called.
 
 ```lisp
-(def apply2 (fn (f x y) (f x y)))
+(def apply2 (fn [f x y] (f x y)))
 (apply2 + 1 2)      ; => 3
 ```

@@ -15,7 +15,7 @@
 (is-word "svc" (supervisor-call 0x80) 0xD4001001)
 
 ; The code of linked code, at 0x100004000 with the data at 0x100008000.
-(def linked (fn (code) (link (assemble code) 0x100004000 0x100008000)))
+(def linked (fn [code] (link (assemble code) 0x100004000 0x100008000)))
 
 ; Branches forward and backward.
 (def back (label))
@@ -36,7 +36,7 @@
 
 ; Addresses: `adrp` and `add`, with the page ahead, behind, and the same.
 (def reach
-  (fn (data-offset code-address data-address)
+  (fn [data-offset code-address data-address]
     (let ((target (label)))
       (link (assemble (list (data (label) 1 (bytes data-offset))
                             (data target 1 (bytes 0))
@@ -57,7 +57,7 @@
 
 ; Between registers, shifts, loads and stores, and the rest.
 (def compare-words
-  (fn (words expected index)
+  (fn [words expected index]
     (cond (words
            (expect (string-append "word-" (integer->string index))
                    (identical? (first words) (first expected)))

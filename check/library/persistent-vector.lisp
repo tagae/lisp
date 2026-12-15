@@ -3,7 +3,7 @@
 ; step that it failed at, and the program ends with `done`.
 
 (def expect
-  (fn (label step holds)
+  (fn [label step holds]
     (cond ((not holds)
            (print label)
            (print " at ")
@@ -13,34 +13,34 @@
 ; The model: a list, with each operation done the slow way.
 
 (def model-nth
-  (fn (list i) (if (identical? i 0) (first list) (model-nth (rest list) (- i 1)))))
+  (fn [list i] (if (identical? i 0) (first list) (model-nth (rest list) (- i 1)))))
 (def model-assoc-onto
-  (fn (list i value done)
+  (fn [list i value done]
     (if (identical? i 0)
         (reverse-onto done (pair value (rest list)))
         (model-assoc-onto (rest list) (- i 1) value (pair (first list) done)))))
-(def model-assoc (fn (list i value) (model-assoc-onto list i value nil)))
-(def model-conj (fn (elements value) (append elements (list value))))
-(def model-pop (fn (list) (reverse (rest (reverse list)))))
+(def model-assoc (fn [list i value] (model-assoc-onto list i value nil)))
+(def model-conj (fn [elements value] (append elements (list value))))
+(def model-pop (fn [list] (reverse (rest (reverse list)))))
 
 (def same-list?
-  (fn (a b)
+  (fn [a b]
     (if (and a b)
         (and (identical? (first a) (first b)) (same-list? (rest a) (rest b)))
         (identical? a b))))
 
 ; Park and Miller's generator, which stays within a fixnum.
-(def next-random (fn (x) (remainder (* x 48271) 2147483647)))
+(def next-random (fn [x] (remainder (* x 48271) 2147483647)))
 
 ; Everything: the count and all the elements.
 (def check-same
-  (fn (label step v model)
+  (fn [label step v model]
     (expect label step (identical? (pv-count v) (length model)))
     (expect label step (same-list? (pv-to-list v) model))))
 
 ; The count, and the elements at the ends.
 (def check-ends
-  (fn (label step v model)
+  (fn [label step v model]
     (expect label step (identical? (pv-count v) (length model)))
     (cond ((< 0 (pv-count v))
            (expect label step (identical? (pv-nth v 0) (first model)))
@@ -57,11 +57,11 @@
 (def snapshots (array 1))
 
 (def remember!
-  (fn (v model)
+  (fn [v model]
     (array-set! snapshots 0 (pair (pair v model) (array-get snapshots 0)))))
 
 (def check-snapshots
-  (fn (versions)
+  (fn [versions]
     (cond (versions
            (check-same "snapshot"
                        (length (rest (first versions)))
@@ -74,7 +74,7 @@
 ; pop above it. An assoc may be at the end, where it is a conj. Gives the vector and the list that
 ; the walk ends with.
 (def walk
-  (fn (v model seed step steps conj-limit assoc-limit)
+  (fn [v model seed step steps conj-limit assoc-limit]
     (if (< step steps)
         (let ((roll (remainder seed 100))
               (seed2 (next-random seed))
@@ -91,7 +91,7 @@
         (pair v model))))
 
 (def walk-on
-  (fn (v model seed step steps conj-limit assoc-limit)
+  (fn [v model seed step steps conj-limit assoc-limit]
     (check-ends "ends" step v model)
     (if (or (identical? (remainder step 40) 0) (member? (pv-count v) edge-sizes))
         (check-same "same" step v model))
@@ -100,7 +100,7 @@
 
 ; Pops all of it, checking the count as it goes.
 (def pop-all
-  (fn (v model)
+  (fn [v model]
     (cond ((< 0 (pv-count v))
            (expect "pop-all" (pv-count v) (identical? (pv-count v) (length model)))
            (pop-all (pv-pop v) (model-pop model)))
@@ -108,7 +108,7 @@
 
 ; Up past the size where the trie gets a level, back down below it, around, and down to nothing.
 (def run-walks
-  (fn ()
+  (fn []
     (let ((up (walk pv-empty nil 1 0 1250 94 97)))
       (let ((down (walk (first up) (rest up) 7 0 500 10 20)))
         (let ((around (walk (first down) (rest down) 13 0 600 45 55)))
@@ -119,12 +119,12 @@
 
 ; Large vectors, by the value i * 7 + 1 at the index i, for the transitions of the shift.
 
-(def element-at (fn (i) (+ (* i 7) 1)))
+(def element-at (fn [i] (+ (* i 7) 1)))
 (def build-to
-  (fn (v n)
+  (fn [v n]
     (if (< (pv-count v) n) (build-to (pv-conj v (element-at (pv-count v))) n) v)))
 (def check-elements
-  (fn (label v i)
+  (fn [label v i]
     (cond ((< i (pv-count v))
            (expect label i (identical? (pv-nth v i) (element-at i)))
            (check-elements label v (+ i 1))))))
@@ -173,7 +173,7 @@
 (expect "empty is still empty" 0 (identical? (pv-count pv-empty) 0))
 
 ; `nil` is an element like any other.
-(def build-nils (fn (v n) (if (< (pv-count v) n) (build-nils (pv-conj v nil) n) v)))
+(def build-nils (fn [v n] (if (< (pv-count v) n) (build-nils (pv-conj v nil) n) v)))
 (def many-nils (pv-assoc (build-nils pv-empty 1100) 1050 'x))
 (expect "nils: count" 0 (identical? (pv-count many-nils) 1100))
 (expect "nils: the new one" 0 (identical? (pv-nth many-nils 1050) 'x))
