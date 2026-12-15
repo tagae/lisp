@@ -53,6 +53,9 @@ passes, no intermediate representation, no cleverness.
 * garbage collection, macros and `eval`;
 * a standard library with persistent collections, written in the full language. Since the compiler
   itself stays in Lisp-0, this library is the proof that the full language is not a toy;
+* floating point, typed arrays and linear algebra fast enough for AI, machine learning and 3D
+  graphics, using the vector instructions of the CPU where there are any (see
+  [To design](#to-design));
 * conditions and restarts, as in Common Lisp: handlers run at the point of the error, without
   unwinding the stack, and can pick a restart;
 * gradual typing: annotations are optional, checked at compile time where present, and untyped code
@@ -147,6 +150,37 @@ Not in the middle language: a macro cannot take the name `fn`, so the bootstrap 
 would grow, for what the second compiler's source can do without. Open: patterns for maps, and the
 error that a nested mismatch gives.
 
+**Numerics and linear algebra.** The language is to be fast on the arithmetic of AI, machine
+learning and 3D graphics: dense arrays of floats and small integers, with elementwise operations,
+reductions and matrix products on them, and for graphics small vectors, matrices and quaternions. It
+is to use the vector instructions of the CPU where there are any. Floats belong to the full
+language, not to Lisp-0, and neither compiler's own source uses them. The scalar float is not what
+makes this fast, since a boxed value costs more than the arithmetic on it:
+
+* **Typed arrays are the basic type.** They are contiguous and unboxed, of an element type (`f32`,
+  `f64`, `f16`, `bf16`, small integers), so that a kernel runs over the memory itself. A scalar
+  float is boxed unless the type system lets the compiler keep it in a register, which makes this
+  the first job of gradual typing and of the optimizer. The object model leaves room for both: type
+  codes and tags that Lisp-0 does not use.
+* **Vector instructions.** Advanced SIMD (NEON) is part of ARMv8-A, so the baseline needs no
+  detection and the reference platform runs it. The extensions (dot product, fp16, bf16, int8 matrix
+  multiplication, SVE, SME) are used only when the runtime has found them at start-up, so an
+  executable still runs on the generic machine of [Target and host](#target-and-host). Open: how the
+  runtime finds them on macOS, where reading an ID register stops the process, as `CTR_EL0` does.
+* **The kernels are written in the language**, in the library and over a few vector primitives, as
+  the runtime is over the compile-only primitives of Lisp-0: no BLAS and no libc. A matrix product
+  is blocked, packs its panels and runs micro-kernels tiled on the registers. Open: whether every
+  executable holds the variants for each extension, or a kernel is specialised to the CPU through
+  compilation into memory, with the baseline where that is refused.
+* **Immutable on the surface, in place underneath.** An operation gives a new array. The optimizer
+  fuses a chain of elementwise operations into one pass and reuses a buffer at its last use, and a
+  mutable buffer stays for the kernels. Open: how the last use is known.
+* **Reproducible results.** Arithmetic is IEEE 754, and no multiplication and addition is fused
+  unless the program asks for it. The order of a reduction is not left to the CPU: a sum over four
+  lanes and over eight round differently, so a result that depended on the vector length would
+  differ between machines. Open: whether the language fixes the order, at some cost on wider
+  vectors, or an unordered reduction is an operation of its own.
+
 
 Target and host
 ---------------
@@ -161,7 +195,8 @@ On **Linux** the target is a generic 64-bit ARM machine: plain ARMv8-A, ignoring
 extensions. Output is a static ELF written directly by the compiler — no object files, no
 relocations, no `PT_INTERP`, no libc. Everything the runtime needs comes from raw syscalls. The
 arm64 Linux syscall ABI is the same on every machine, so nothing in the output is specific to a
-board.
+board. The vector extensions that some cores add are the one exception, chosen at run time and
+never assumed (see [To design](#to-design)).
 
 **The reference platform is QEMU's `virt` machine** (`qemu-system-aarch64 -M virt`) running a stock
 arm64 Linux kernel. It uses a CPU model with no extensions beyond ARMv8.0-A, such as
@@ -315,6 +350,11 @@ and `nil`: they cannot name a global, a parameter or a `let` binding.
   The compiler builds lists with `list` and `pair`.
 * *Booleans and a separate empty list.* See [Truthiness](#semantic-rules).
 * *A character type, and anything outside ASCII.*
+* *Floating point.* The compiler computes only on integers, and portable C99 does not fix what
+  `double` arithmetic gives (fused multiply-add, excess precision), so the interpreter could not be
+  held to the runtime bit for bit. The reader keeps `1.5` an error for the full language to use, and
+  a float there is written with a digit before the point, since `.5` is a Lisp-0 symbol (see
+  [To design](#to-design)).
 * *Assignment.* `set!` would be one more special form, with an error of its own for a primitive that
   it targets, for the compiler's state alone, which vectors of one element hold as well.
 * *Parameters before a rest list, and `apply`.* A function takes a fixed number of arguments or all
@@ -932,10 +972,10 @@ Nothing else matters until lc1 == lc2.
    conservative scanning of the machine stack. sc2 is the first build that collects (see
    [Two compilers](#two-compilers)).
 4. **The full language**, in the second compiler: `eval`, compiled into memory as macros are, a REPL
-   over it, richer numerics, and the richer syntax: brackets, braces and other sugar, in the manner
-   of Clojure.
-5. **The standard library** with persistent collections, written in the full language, and the
-   language reference.
+   over it, richer numerics (floats and typed arrays), and the richer syntax: brackets, braces and
+   other sugar, in the manner of Clojure.
+5. **The standard library** with persistent collections and linear algebra, written in the full
+   language, and the language reference.
 
 All of it is subject to the frozen-semantics rule.
 
@@ -947,7 +987,8 @@ All in the second compiler, in this order:
    error that no handler takes still writes its Lisp-0 message and exits with its status, so this is
    additive.
 2. **Gradual typing.** Before the optimizer, which uses the types.
-3. **Optimization.** Performance becomes an objective here.
+3. **Optimization.** Performance becomes an objective here, with the fusion of array operations and
+   the vectorization of loops.
 4. **True parallelism.** Last, because it forces the largest rework of the runtime and the
    collector. Conservative scanning of many stacks with a stop-the-world collector is the expected
    starting point, and the riskiest part of the plan.
