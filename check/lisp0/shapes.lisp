@@ -8,26 +8,26 @@
 ; More bindings than a short offset reaches, and a `let` among the operands of another call.
 (def many-locals
   (fn []
-    (let (
-      (a0 0) (a1 1) (a2 2) (a3 3) (a4 4) (a5 5) (a6 6) (a7 7) (a8 8) (a9 9) (a10 10) (a11 11)
-      (a12 12) (a13 13) (a14 14) (a15 15) (a16 16) (a17 17) (a18 18) (a19 19) (a20 20) (a21 21)
-      (a22 22) (a23 23) (a24 24) (a25 25) (a26 26) (a27 27) (a28 28) (a29 29) (a30 30) (a31 31)
-      (a32 32) (a33 33) (a34 34) (a35 35) (a36 36) (a37 37) (a38 38) (a39 39))
+    (let [
+      a0 0 a1 1 a2 2 a3 3 a4 4 a5 5 a6 6 a7 7 a8 8 a9 9 a10 10 a11 11
+      a12 12 a13 13 a14 14 a15 15 a16 16 a17 17 a18 18 a19 19 a20 20 a21 21
+      a22 22 a23 23 a24 24 a25 25 a26 26 a27 27 a28 28 a29 29 a30 30 a31 31
+      a32 32 a33 33 a34 34 a35 35 a36 36 a37 37 a38 38 a39 39]
       (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+
       (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ 0 a0) a1) a2) a3) a4) a5) a6) a7) a8) a9) a10) a11) a12)
       a13) a14) a15) a16) a17) a18) a19) a20) a21) a22) a23) a24) a25) a26) a27) a28) a29) a30)
       a31) a32) a33) a34) a35) a36) a37) a38) a39))))
 (is "many-locals" (many-locals) 780)
-(is "let-among-operands" (+ 1 (+ (let ((x 2) (y 3)) (+ x y)) (let ((z 4)) z))) 10)
+(is "let-among-operands" (+ 1 (+ (let [x 2 y 3] (+ x y)) (let [z 4] z))) 10)
 
 ; More captured values than a short offset reaches.
 (def make-sum
   (fn []
-    (let (
-      (a0 0) (a1 1) (a2 2) (a3 3) (a4 4) (a5 5) (a6 6) (a7 7) (a8 8) (a9 9) (a10 10) (a11 11)
-      (a12 12) (a13 13) (a14 14) (a15 15) (a16 16) (a17 17) (a18 18) (a19 19) (a20 20) (a21 21)
-      (a22 22) (a23 23) (a24 24) (a25 25) (a26 26) (a27 27) (a28 28) (a29 29) (a30 30) (a31 31)
-      (a32 32) (a33 33) (a34 34) (a35 35) (a36 36) (a37 37) (a38 38) (a39 39))
+    (let [
+      a0 0 a1 1 a2 2 a3 3 a4 4 a5 5 a6 6 a7 7 a8 8 a9 9 a10 10 a11 11
+      a12 12 a13 13 a14 14 a15 15 a16 16 a17 17 a18 18 a19 19 a20 20 a21 21
+      a22 22 a23 23 a24 24 a25 25 a26 26 a27 27 a28 28 a29 29 a30 30 a31 31
+      a32 32 a33 33 a34 34 a35 35 a36 36 a37 37 a38 38 a39 39]
       (fn []
         (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+
         (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ (+ 0 a0) a1) a2) a3) a4) a5) a6) a7) a8) a9) a10) a11)
@@ -70,16 +70,16 @@
 ; Captures through several functions, and from `let`s around them.
 (def deep
   (fn [a]
-    (let ((b (+ a 1)))
+    (let [b (+ a 1)]
       (fn [c]
-        (let ((d (+ c 1)))
+        (let [d (+ c 1)]
           (fn [e] (+ (+ a b) (+ (+ c d) e))))))))
 (is "nested-captures" (((deep 1) 3) 10) 20)
 
 ; A local name hides a primitive, and a primitive is a value like any other.
-(is "shadowed-primitive" (let ((pair -)) (pair 5 3)) 2)
+(is "shadowed-primitive" (let [pair -] (pair 5 3)) 2)
 (is "shadowed-by-parameter" ((fn [first] (first 5 3)) +) 8)
-(is "captured-shadow" ((let ((rest 4)) (fn [] rest))) 4)
+(is "captured-shadow" ((let [rest 4] (fn [] rest))) 4)
 (is "primitive-identity" first first)
 (is "map-primitive" (first (rest (map first '((1) (2))))) 2)
 

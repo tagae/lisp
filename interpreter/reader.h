@@ -4,7 +4,7 @@
  * - The blanks are space, tab, line feed and carriage return. A comment runs from `;` to the next
  *   line feed.
  * - A list is the forms between `(` and `)`, and so is what is between `[` and `]`, which takes
- *   care of the parameters of a `fn`. `()` is `nil`.
+ *   care of the parameters of a `fn` and of the bindings of a `let`. `()` is `nil`.
  * - `'datum` is the list `(quote datum)`.
  * - A string is between double quotes, with the escapes `\n`, `\\` and `\"`.
  * - A word is a run of bytes up to a blank, a parenthesis, a bracket, `'`, `"` or `;`. One that

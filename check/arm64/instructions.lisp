@@ -37,7 +37,7 @@
 ; Addresses: `adrp` and `add`, with the page ahead, behind, and the same.
 (def reach
   (fn [data-offset code-address data-address]
-    (let ((target (label)))
+    (let [target (label)]
       (link (assemble (list (data (label) 1 (bytes data-offset))
                             (data target 1 (bytes 0))
                             (address 1 target)))

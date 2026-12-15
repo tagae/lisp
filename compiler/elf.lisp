@@ -49,11 +49,10 @@
 ; The executable of an assembly, as a bytevector.
 (def elf-executable
   (fn [assembly]
-    (let ((data (assembly-data assembly)))
-      (let ((text-length (+ elf-code-offset (bytes-length (assembly-code assembly)))))
-        (let ((data-offset (align-up text-length elf-alignment)))
-          (let ((headers
-                  (binary->bytes
+    (let [data (assembly-data assembly)
+          text-length (+ elf-code-offset (bytes-length (assembly-code assembly)))
+          data-offset (align-up text-length elf-alignment)
+          headers (binary->bytes
                     (list (elf-header (+ elf-base elf-code-offset))
                           ; Loaded, readable and executable: PT_LOAD, R and X.
                           (elf-program-header 1 5 0 elf-base text-length elf-alignment)
@@ -61,8 +60,8 @@
                           (elf-program-header 1 6 data-offset (+ elf-base data-offset)
                                               (bytes-length data) elf-alignment)
                           ; PT_GNU_STACK: the stack is readable and writable.
-                          (elf-program-header 0x6474E551 6 0 0 0 16))))
-                (code (link assembly (+ elf-base elf-code-offset) (+ elf-base data-offset))))
-            (binary->bytes (list (padded headers elf-code-offset)
-                                 (padded code (- data-offset elf-code-offset))
-                                 data))))))))
+                          (elf-program-header 0x6474E551 6 0 0 0 16)))
+          code (link assembly (+ elf-base elf-code-offset) (+ elf-base data-offset))]
+      (binary->bytes (list (padded headers elf-code-offset)
+                           (padded code (- data-offset elf-code-offset))
+                           data)))))

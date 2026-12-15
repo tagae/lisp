@@ -153,14 +153,17 @@ static void check_variables(void) {
     /* A function can refer to a global that is defined later. */
     CHECK_EVAL("(def f (fn [] later)) (def later 3) (f)", "3");
 
-    CHECK_EVAL("(let () 1)", "1");
-    CHECK_EVAL("(let ((a 1) (b 2)) (pair a b))", "(1 . 2)");
-    CHECK_EVAL("(def y 'global) (let ((y 'local) (z y)) z)", "global");
-    CHECK_EVAL("(def f (fn [y] (let ((y 'inner) (z y)) (pair y z)))) (f 'outer)",
-               "(inner . outer)");
-    CHECK_EVAL("(let ((a 1)) (let ((a 2)) a) a)", "1");
-    CHECK_EVAL("(let ((x 'local)) x)", "local");
-    CHECK_EVAL("(let ((pair first)) (pair '(9)))", "9");
+    CHECK_EVAL("(let [] 1)", "1");
+    CHECK_EVAL("(let [a 1 b 2] (pair a b))", "(1 . 2)");
+    /* A binding sees those before it, and hides one of its name. */
+    CHECK_EVAL("(def y 'global) (let [y 'local z y] z)", "local");
+    CHECK_EVAL("(let [z y y 'local] z)", "global");
+    CHECK_EVAL("(let [a 1 a (pair a a)] a)", "(1 . 1)");
+    CHECK_EVAL("(let [a 1 f (fn [] a) a 2] (pair (f) a))", "(1 . 2)");
+    CHECK_EVAL("(def f (fn [y] (let [y 'inner z y] (pair y z)))) (f 'outer)", "(inner . inner)");
+    CHECK_EVAL("(let [a 1] (let [a 2] a) a)", "1");
+    CHECK_EVAL("(let [x 'local] x)", "local");
+    CHECK_EVAL("(let [pair first] (pair '(9)))", "9");
 }
 
 static void check_functions(void) {
@@ -172,17 +175,17 @@ static void check_functions(void) {
                "(def one (make 1)) (def two (make 2)) (pair (one 3) (two 4))",
                "((1 . 3) 2 . 4)");
     /* A closure keeps the bindings of a `let`, in a function and at top level. */
-    CHECK_EVAL("(def f (fn [] (let ((a 'kept)) (fn [] a)))) (def g (f)) (f) (g)", "kept");
-    CHECK_EVAL("(def h (let ((a 'top)) (fn [] a))) (h)", "top");
+    CHECK_EVAL("(def f (fn [] (let [a 'kept] (fn [] a)))) (def g (f)) (f) (g)", "kept");
+    CHECK_EVAL("(def h (let [a 'top] (fn [] a))) (h)", "top");
     CHECK_EVAL("(def three (fn [a] (fn [b] (fn [] (pair a b))))) (((three 1) 2))", "(1 . 2)");
     /* Arguments that wait while another call is made. */
     CHECK_EVAL("(def id (fn [x] x)) (pair (id 1) (pair (id 2) (id 3)))", "(1 2 . 3)");
     /* Bindings that wait while the next value of a `let` is computed. */
-    CHECK_EVAL("(def f (fn [x] (let ((a (id x)) (b (let ((c 'c)) (id c))) (d (id x)))"
+    CHECK_EVAL("(def f (fn [x] (let [a (id x) b (let [c 'c] (id c)) d (id x)]"
                "  (pair a (pair b d))))) (f 'x)",
                "(x c . x)");
     /* What a `let` that is not in tail position bound is gone after it. */
-    CHECK_EVAL("(def f (fn [a] (let ((a 2)) a) a)) (f 1)", "1");
+    CHECK_EVAL("(def f (fn [a] (let [a 2] a) a)) (f 1)", "1");
     /* A name in place of the parameters takes all the arguments, as a list. */
     CHECK_EVAL("((fn all all))", "()");
     CHECK_EVAL("((fn all all) 1 (pair 2 3) 4)", "(1 (2 . 3) 4)");
@@ -193,25 +196,25 @@ static void check_functions(void) {
 static void check_bodies(void) {
     /* The value of a body is that of its last expression. */
     CHECK_EVAL("((fn [] 1 2))", "2");
-    CHECK_EVAL("(let () 1 2)", "2");
-    CHECK_EVAL("(let ((a 1)) a 2)", "2");
+    CHECK_EVAL("(let [] 1 2)", "2");
+    CHECK_EVAL("(let [a 1] a 2)", "2");
     CHECK_EVAL("(cond (t 1 2))", "2");
     CHECK_EVAL("(cond (nil 1 2) (3 4 5))", "5");
     /* All of them see the parameters and the bindings. */
     CHECK_EVAL("((fn [a] a (pair a a)) 1)", "(1 . 1)");
-    CHECK_EVAL("(let ((a 1)) a (pair a a))", "(1 . 1)");
+    CHECK_EVAL("(let [a 1] a (pair a a))", "(1 . 1)");
     /* A function that takes all its arguments has a body as well. */
     CHECK_EVAL("((fn all 1 all) 2 3)", "(2 3)");
 }
 
 static void check_order(void) {
     CHECK_EVAL("(def notes nil)", "()");
-    CHECK_EVAL("((let () (note 'f) pair) (note 1) (note 2)) notes", "(2 1 f)");
+    CHECK_EVAL("((let [] (note 'f) pair) (note 1) (note 2)) notes", "(2 1 f)");
     CHECK_EVAL("(forget-notes) ((fn [] (note 1) (note 2))) notes", "(2 1)");
-    CHECK_EVAL("(forget-notes) (let () (note 1) (note 2)) notes", "(2 1)");
-    CHECK_EVAL("(forget-notes) (let ((a (note 1))) (note 2) (note 3)) notes", "(3 2 1)");
+    CHECK_EVAL("(forget-notes) (let [] (note 1) (note 2)) notes", "(2 1)");
+    CHECK_EVAL("(forget-notes) (let [a (note 1)] (note 2) (note 3)) notes", "(3 2 1)");
     CHECK_EVAL("(forget-notes) (cond ((note nil) 0) (t (note 1) (note 2))) notes", "(2 1 ())");
-    CHECK_EVAL("(forget-notes) (let ((a (note 1)) (b (note 2))) (note 3)) notes", "(3 2 1)");
+    CHECK_EVAL("(forget-notes) (let [a (note 1) b (note 2)] (note 3)) notes", "(3 2 1)");
     CHECK_EVAL("(forget-notes) (and (note 1) (note nil) (note 3)) notes", "(() 1)");
     CHECK_EVAL("(forget-notes) (or (note nil) (note 2) (note 3)) notes", "(2 ())");
     CHECK_EVAL("(forget-notes) (cond ((note nil) (note 1)) ((note 2) (note 3))) notes", "(3 2 ())");
@@ -226,7 +229,7 @@ static void check_tail_calls(void) {
         "(def by-cond (fn [n] (cond ((zero? n) 'done) (t (by-cond (down n))))))"
         "(def by-body (fn [n] n (if (zero? n) 'done (by-body (down n)))))"
         "(def by-clause (fn [n] (cond (t n (if (zero? n) 'done (by-clause (down n)))))))"
-        "(def by-let (fn [n] (let ((m n)) m (if (zero? m) 'done (by-let (down m))))))"
+        "(def by-let (fn [n] (let [m n] m (if (zero? m) 'done (by-let (down m))))))"
         "(def by-and (fn [n] (if (zero? n) 'done (and t (by-and (down n))))))"
         "(def by-or (fn [n] (if (zero? n) 'done (or nil (by-or (down n))))))"
         "(def even (fn [n] (if (zero? n) 'even (odd (down n)))))"
@@ -269,8 +272,8 @@ static void check_tail_calls(void) {
 
 static void check_depth(void) {
     /* Recursion that is not in tail position, close to the limit. */
-    CHECK_EVAL("(def count (fn [n] (if (zero? n) 'done (let () (count (down n)) 'done))))"
-               "(def dig (fn [n] (if (zero? n) 'done (let ((x (dig (down n)))) x))))"
+    CHECK_EVAL("(def count (fn [n] (if (zero? n) 'done (let [] (count (down n)) 'done))))"
+               "(def dig (fn [n] (if (zero? n) 'done (let [x (dig (down n))] x))))"
                "(pair (count 7000) (dig 7000))",
                "(done . done)");
 }

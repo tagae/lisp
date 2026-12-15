@@ -141,7 +141,7 @@
 
 (def emit-allocate
   (fn []
-    (let ((fits (label)))
+    (let [fits (label)]
       (list allocate-routine
             (add 9 27 0)
             (compare 9 26)
@@ -188,9 +188,9 @@
 (def emit-errors
   (fn [messages die]
     (if messages
-        (let ((status (first (first messages)))
-              (message (second (first messages)))
-              (text (label)))
+        (let [status (first (first messages))
+              message (second (first messages))
+              text (label)]
           (list (data text 1 (string->bytes message))
                 (error-label status)
                 (address 1 text)
@@ -237,7 +237,7 @@
 
 (def emit-routines
   (fn []
-    (let ((die (label)))
+    (let [die (label)]
       (list (emit-slots)
             (emit-allocate)
             (emit-errors error-messages die)

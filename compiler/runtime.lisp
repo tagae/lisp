@@ -12,7 +12,7 @@
 ; Reports an error and exits. It makes the system call itself: `write` reports its failures here.
 (def runtime-fail
   (fn [status message]
-    (let ((text (string->bytes message)))
+    (let [text (string->bytes message)]
       (syscall runtime-write-call 2 (runtime-bytes-address text) (bytes-length text) 0 0 0)
       (exit status))))
 
@@ -27,10 +27,10 @@
 ; The symbol holds a copy of the name, which only `symbol-name` gives.
 (def runtime-new-symbol
   (fn [name]
-    (let ((copy (bytes->string (string->bytes name) (string-length name))))
-      (let ((new (make-symbol copy)))
-        (table-set! runtime-symbols copy new)
-        new))))
+    (let [copy (bytes->string (string->bytes name) (string-length name))
+          new (make-symbol copy)]
+      (table-set! runtime-symbols copy new)
+      new)))
 
 (def symbol
   (fn [name]
@@ -51,7 +51,7 @@
 (def runtime-write-all
   (fn [descriptor address length]
     (if (< 0 length)
-        (let ((count (syscall runtime-write-call descriptor address length 0 0 0)))
+        (let [count (syscall runtime-write-call descriptor address length 0 0 0)]
           (and (< 0 count)
                (runtime-write-all descriptor (+ address count) (- length count))))
         t)))
@@ -74,14 +74,14 @@
 (def runtime-path
   (fn [name]
     (if (not (runtime-holds-nul? name 0))
-        (let ((path (bytes (+ (string-length name) 1))))
+        (let [path (bytes (+ (string-length name) 1))]
           (string-copy! name path 0)
           path))))
 
 (def runtime-read-from
   (fn [descriptor data chunk]
-    (let ((count (syscall runtime-read-call descriptor (runtime-bytes-address chunk)
-                          (bytes-length chunk) 0 0 0)))
+    (let [count (syscall runtime-read-call descriptor (runtime-bytes-address chunk)
+                         (bytes-length chunk) 0 0 0)]
       (cond ((< count 0) (runtime-cannot-read))
             ((identical? count 0)
              (syscall runtime-close-call descriptor 0 0 0 0 0)
@@ -91,9 +91,9 @@
 
 (def read-file
   (fn [name]
-    (let ((path (runtime-path name)))
+    (let [path (runtime-path name)]
       (if (not path) (runtime-cannot-read))
-      (let ((descriptor (runtime-open (runtime-bytes-address path) 0 0)))
+      (let [descriptor (runtime-open (runtime-bytes-address path) 0 0)]
         (if (< descriptor 0) (runtime-cannot-read))
         (runtime-read-from descriptor (buffer) (bytes 65536))))))
 
@@ -109,9 +109,9 @@
 ; Both operands are checked before the file is touched.
 (def write-file
   (fn [name data]
-    (let ((name-length (string-length name))
-          (data-length (bytes-length data))
-          (path (runtime-path name)))
+    (let [name-length (string-length name)
+          data-length (bytes-length data)
+          path (runtime-path name)]
       (if (not path) (runtime-cannot-write))
       (runtime-write-to
         (runtime-open (runtime-bytes-address path) runtime-write-flags 493)
@@ -132,7 +132,7 @@
 (def runtime-copy-argument
   (fn [address text i]
     (if (< i (bytes-length text))
-        (let ((byte (load-byte (+ address i))))
+        (let [byte (load-byte (+ address i))]
           (if (< 127 byte) (runtime-fail 10 "error: non-ASCII byte\n"))
           (bytes-set! text i byte)
           (runtime-copy-argument address text (+ i 1)))

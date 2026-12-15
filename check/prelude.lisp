@@ -62,7 +62,7 @@
 (is-string "string-append-empty" (string-append "" "") "")
 (is "string-hash" (string-hash "abc") (string-hash (string-append "ab" "c")))
 (expect "string-hash-range"
-        (let ((hash (string-hash "a rather long string, long enough to wrap many times over")))
+        (let [hash (string-hash "a rather long string, long enough to wrap many times over")]
           (and (>= hash 0) (<= hash 0x3FFFFFFF))))
 (def target (string->bytes "......"))
 (bytes-copy! (string->bytes "abc") target 2 2)

@@ -53,7 +53,7 @@
 ; A string object at the label, made here once and for all.
 (def string-data
   (fn [place string]
-    (let ((length (string-length string)))
+    (let [length (string-length string)]
       (data place
             8
             (binary->bytes (list (little-64 (+ (shift-left length 8) 2))
@@ -138,7 +138,7 @@
           (add-immediate 0 0 3))))
 (def static-string
   (fn [string]
-    (let ((place (label)))
+    (let [place (label)]
       (list (string-data place string)
             (static place)))))
 
@@ -229,7 +229,7 @@
 
 (def load-captured
   (fn [index]
-    (let ((offset (+ 13 (* 8 index))))
+    (let [offset (+ 13 (* 8 index))]
       (if (< offset 256)
           (load 0 25 offset)
           (list (add-immediate 9 25 offset)
@@ -245,7 +245,7 @@
   (fn [name environment]
     (if (identical? name 't)
         (load-slot 0 truth-slot)
-        (let ((found (lookup name environment)))
+        (let [found (lookup name environment)]
           (cond ((not found) (load-global name))
                 ((identical? (first (rest found)) 'frame) (load-frame (rest (rest found))))
                 (t (load-captured (rest (rest found)))))))))
@@ -272,24 +272,23 @@
                         environment
                         found))
           ((identical? (first x) 'let)
-           (free-in-all (rest (rest x))
-                        (append (map first (second x)) bound)
-                        environment
-                        (free-in-values (second x) bound environment found)))
+           (free-in-let (rest (second x)) (rest (rest x)) bound environment found))
           (t (free-in-all x bound environment found)))))
 (def free-in-all
   (fn [list bound environment found]
     (if list
         (free-in-all (rest list) bound environment (free-in (first list) bound environment found))
         found)))
-(def free-in-values
-  (fn [bindings bound environment found]
+; Of the bindings that are left of a `let`, and then of its body.
+(def free-in-let
+  (fn [bindings body bound environment found]
     (if bindings
-        (free-in-values (rest bindings)
-                        bound
-                        environment
-                        (free-in (second (first bindings)) bound environment found))
-        found)))
+        (free-in-let (rest (rest bindings))
+                     body
+                     (pair (first bindings) bound)
+                     environment
+                     (free-in (second bindings) bound environment found))
+        (free-in-all body bound environment found))))
 
 ; Expressions. `environment` is that of the locals, and `depth` the number of words that the body
 ; has pushed so far.
@@ -309,7 +308,7 @@
 
 (def generate-form
   (fn [form environment depth tail]
-    (let ((head (first form)))
+    (let [head (first form)]
       (cond ((identical? head 'quote) (list (generate-quote (second form)) (finish tail)))
             ((identical? head 'if) (generate-if (rest form) environment depth tail))
             ((identical? head 'fn) (list (generate-closure form environment) (finish tail)))
@@ -341,8 +340,8 @@
 (def generate-quote
   (fn [datum]
     (if (or (pair? datum) (symbol? datum))
-        (let ((slot (label))
-              (built (label)))
+        (let [slot (label)
+              built (label)]
           (list (data-word slot 0)
                 (load-slot 0 slot)
                 (branch-if-not-zero 0 built)
@@ -353,9 +352,9 @@
 
 (def generate-if
   (fn [operands environment depth tail]
-    (let ((otherwise (label))
-          (end (label))
-          (branches (rest operands)))
+    (let [otherwise (label)
+          end (label)
+          branches (rest operands)]
       (list (generate (first operands) environment depth nil)
             (compare-immediate 0 2)
             (branch-if condition-equal otherwise)
@@ -368,7 +367,7 @@
 (def generate-clauses
   (fn [clauses environment depth tail end]
     (if clauses
-        (let ((next (label)))
+        (let [next (label)]
           (list (generate (first (first clauses)) environment depth nil)
                 (compare-immediate 0 2)
                 (branch-if condition-equal next)
@@ -381,7 +380,7 @@
 
 (def generate-cond
   (fn [clauses environment depth tail]
-    (let ((end (label)))
+    (let [end (label)]
       (list (generate-clauses clauses environment depth tail end)
             end))))
 
@@ -398,7 +397,7 @@
 
 (def generate-junction
   (fn [operands environment depth tail condition]
-    (let ((end (label)))
+    (let [end (label)]
       (list (generate-chain operands environment depth tail condition end)
             end
             (finish tail)))))
@@ -414,30 +413,31 @@
         (generate-junction operands environment depth tail condition-not-equal)
         (generate nil environment depth tail))))
 
-; The environment of the body of a `let`: the bindings, whose values are pushed in their order, and
-; then what was around it.
-(def let-environment
-  (fn [bindings environment depth]
+; The bindings that are left of a `let`, and then its body. The value of a binding is evaluated with
+; those before it, then pushed. `count` is the number of bindings so far, which the body leaves for
+; the end.
+(def generate-bindings
+  (fn [bindings count body environment depth tail]
     (if bindings
-        (pair (binding (first (first bindings)) 'frame (- -1 depth))
-              (let-environment (rest bindings) environment (+ depth 1)))
-        environment)))
+        (list (generate (second bindings) environment depth nil)
+              (push 0)
+              (generate-bindings (rest (rest bindings))
+                                 (+ count 1)
+                                 body
+                                 (pair (binding (first bindings) 'frame (- -1 depth)) environment)
+                                 (+ depth 1)
+                                 tail))
+        (list (generate-body body environment depth tail)
+              (if (not tail) (drop count))))))
 
-; The values of the bindings are each evaluated outside of them.
 (def generate-let
   (fn [operands environment depth tail]
-    (let ((bindings (first operands)))
-      (list (generate-pushed (map second bindings) environment depth)
-            (generate-body (rest operands)
-                           (let-environment bindings environment depth)
-                           (+ depth (length bindings))
-                           tail)
-            (if (not tail) (drop (length bindings)))))))
+    (generate-bindings (rest (first operands)) 0 (rest operands) environment depth tail)))
 
 ; The slot of a global is in the data at its definition.
 (def generate-definition
   (fn [operands environment depth tail]
-    (let ((slot (global-slot (first operands))))
+    (let [slot (global-slot (first operands))]
       (list (data-word slot 4)
             (generate (second operands) environment depth nil)
             (store-slot 0 slot)
@@ -464,24 +464,24 @@
 ; Makes the function in x0. Its code comes right after, and is branched over.
 (def generate-closure
   (fn [form environment]
-    (let ((parameters (second form))
-          (body (rest (rest form))))
-      (let ((captured (reverse (free-in-all body (parameter-list parameters) environment nil)))
-            (code (label))
-            (after (label)))
-        (list (load-captures captured environment)
-              (raw 0 (+ 16 (* 8 (length captured))))
-              (allocate)
-              (raw 9 (+ (shift-left (length captured) 8) 5))
-              (store 9 0 0)
-              (address 9 code)
-              (store 9 0 8)
-              (store-captures (- (length captured) 1))
-              (add-immediate 0 0 3)
-              (branch after)
-              code
-              (generate-function parameters body captured)
-              after)))))
+    (let [parameters (second form)
+          body (rest (rest form))
+          captured (reverse (free-in-all body (parameter-list parameters) environment nil))
+          code (label)
+          after (label)]
+      (list (load-captures captured environment)
+            (raw 0 (+ 16 (* 8 (length captured))))
+            (allocate)
+            (raw 9 (+ (shift-left (length captured) 8) 5))
+            (store 9 0 0)
+            (address 9 code)
+            (store 9 0 8)
+            (store-captures (- (length captured) 1))
+            (add-immediate 0 0 3)
+            (branch after)
+            code
+            (generate-function parameters body captured)
+            after))))
 
 (def parameter-environment
   (fn [parameters left environment]
@@ -504,8 +504,8 @@
 ; back in x0. The pairs are allocated at once, so that x30 need be kept only over that call.
 (def gather-arguments
   (fn []
-    (let ((again (label))
-          (done (label)))
+    (let [again (label)
+          done (label)]
       (list (shift-left-immediate 23 1 4)
             (move 0 23)
             (push 30)
@@ -530,7 +530,7 @@
 ; first: from then on, it is a function of one parameter.
 (def generate-function
   (fn [parameters body captured]
-    (let ((names (parameter-list parameters)))
+    (let [names (parameter-list parameters)]
       (list (if (symbol? parameters)
                 (gather-arguments)
                 (list (compare-immediate 1 (length names))
@@ -581,7 +581,7 @@
 ; which reports the error.
 (def generate-call
   (fn [form environment depth tail]
-    (let ((entry (inline-entry (first form) environment)))
+    (let [entry (inline-entry (first form) environment)]
       (if (and entry (identical? (second entry) (length (rest form))))
           (generate-inline (first form) (rest form) environment depth tail)
           (generate-general-call form environment depth tail)))))

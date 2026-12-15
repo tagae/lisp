@@ -23,7 +23,7 @@
 ; `first` is the word 1 below the tagged pointer, `rest` the word 7 above.
 (def emit-pair-field
   (fn [offset]
-    (let ((done (label)))
+    (let [done (label)]
       (list (compare-immediate 0 2)
             (branch-if condition-equal done)
             (compare-tag 0 1)
@@ -39,7 +39,7 @@
 ; Whether x0 is an object of this type: when it is not an object, the flags already say unequal.
 (def emit-type-test
   (fn [type]
-    (let ((answer (label)))
+    (let [answer (label)]
       (list (compare-tag 0 3)
             (branch-if condition-not-equal answer)
             (load-8 9 0 -3)
@@ -175,8 +175,8 @@
 ; The tagged length is 8 times the number of elements, which is their size.
 (def emit-array
   (fn []
-    (let ((again (label))
-          (done (label)))
+    (let [again (label)
+          done (label)]
       (list (check-length)
             (move 21 0)
             (add-immediate 0 21 8)
@@ -199,8 +199,8 @@
 ; Fails if one of the x22 bytes of the bytevector in x21 is above 127.
 (def check-ascii
   (fn []
-    (let ((again (label))
-          (done (label)))
+    (let [again (label)
+          done (label)]
       (list (add-immediate 10 21 5)
             (add 11 10 22)
             again
@@ -215,8 +215,8 @@
 
 (def emit-bytes->string
   (fn []
-    (let ((again (label))
-          (done (label)))
+    (let [again (label)
+          done (label)]
       (list (check-object 0 3 33)
             (check-fixnum 1)
             (load-length 10 0)

@@ -234,24 +234,23 @@ static void enter_if(struct step *step, value operands) {
     }
 }
 
+/* Each binding is in the environment of the ones after it. */
 static void enter_let(struct step *step, value operands) {
     value bindings;
-    value extended = step->environment;
 
     check_parts(operands, 2, NO_LIMIT);
     bindings = pair_first(operands);
     check_list(bindings);
-    for (; bindings != NIL; bindings = pair_rest(bindings)) {
-        value binding = pair_first(bindings);
+    for (; bindings != NIL; bindings = pair_rest(pair_rest(bindings))) {
         value x;
 
-        check_parts(binding, 2, 2);
-        check_name(pair_first(binding));
-        /* In the environment around the `let`, not the one being built. */
-        x = eval(second(binding), step->environment, step->capturing);
-        extended = bind(extended, pair_first(binding), x, step->capturing);
+        check_name(pair_first(bindings));
+        if (pair_rest(bindings) == NIL) {
+            fail(ERROR_MALFORMED_FORM);
+        }
+        x = eval(second(bindings), step->environment, step->capturing);
+        step->environment = bind(step->environment, pair_first(bindings), x, step->capturing);
     }
-    step->environment = extended;
     enter_body(step, pair_rest(operands));
 }
 

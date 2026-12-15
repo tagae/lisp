@@ -10,7 +10,7 @@ Lisp-0 has eight special forms, hardcoded on both sides: `quote`, `if`, `fn`, `d
 (fn [name ...] body ...)
 (fn name body ...)
 (def name value)
-(let ((name value) ...) body ...)
+(let [name value ...] body ...)
 (cond (test body ...) ...)
 (and expression ...)
 (or expression ...)
@@ -19,8 +19,8 @@ Lisp-0 has eight special forms, hardcoded on both sides: `quote`, `if`, `fn`, `d
 A body, that of a `fn`, a `let` or a `cond` clause, is one or more expressions, which run in order:
 its value is that of the last, and a body is the one way to sequence.
 
-Brackets hold the parameters of a `fn`, and have no meaning anywhere else: they are left for the
-vectors of the later languages.
+Brackets hold the parameters of a `fn` and the bindings of a `let`, and have no meaning anywhere
+else: they are left for the vectors of the later languages.
 
 A form of another shape is malformed. The interpreter only checks what it needs to take a form
 apart: a part missing, one too many, or something else where a name or a list belongs. The compiler
@@ -131,7 +131,7 @@ x                   ; => global
 (def x 1 2)         ; error: malformed special form
 (def 1 2)           ; error: malformed special form
 
-(let () (def x 1))              ; error: malformed special form (compiler only)
+(let [] (def x 1))              ; error: malformed special form (compiler only)
 (def f (fn [] (def x 1)))       ; error: malformed special form (compiler only)
 ```
 
@@ -139,22 +139,30 @@ x                   ; => global
 let
 ---
 
-`let` is the application of a `fn`: `(let ((name value) ...) body ...)` is
-`((fn [name ...] body ...) value ...)`. It therefore evaluates its values in order, then its body,
-and the bindings do not see each other: `y` below is bound to the global `x`.
+`let` evaluates its body with each name bound to the value after it. With one binding,
+`(let [name value] body ...)` is `((fn [name] body ...) value)`, and with more, each is a `let`
+around the rest. The values are therefore evaluated in order, each sees the bindings before it, and
+a name can come again, which hides the one before.
 
 ```lisp
-(let ((a 1)) a 2)           ; => 2
-(let ((x 1) (y x)) y)       ; => global
+(let [a 1] a 2)             ; => 2
+(let [] 1 2)                ; => 2
+(let [a 1 b (+ a 1)] b)     ; => 2
+(let [y x x 1] y)           ; => global
+(let [a 1 a (+ a 1)] a)     ; => 2
+
+(let [a 1 f (fn [] a) a 2] (pair (f) (list a)))
+; => (1 2)
 
 (let)                       ; error: malformed special form
-(let ())                    ; error: malformed special form
+(let [])                    ; error: malformed special form
 (let a 1)                   ; error: malformed special form
-(let (a) 1)                 ; error: malformed special form
-(let ((a)) 1)               ; error: malformed special form
-(let ((a 1 2)) 1)           ; error: malformed special form
-(let ((1 2)) 1)             ; error: malformed special form
-(let ((a 1) (a 2)) a)       ; error: malformed special form (compiler only)
+(let [a] 1)                 ; error: malformed special form
+(let [a 1 b] 1)             ; error: malformed special form
+(let [1 2] 1)               ; error: malformed special form
+(let ((a 1)) 1)             ; error: malformed special form
+(let (a 1) 1)               ; error: malformed special form (compiler only)
+(let () 1)                  ; error: malformed special form (compiler only)
 ```
 
 
@@ -200,7 +208,7 @@ A call evaluates its operator, then its operands from left to right, then checks
 is a function and the number of arguments.
 
 ```lisp
-(let () (print "1") ((let () (print "2") (fn [a b] nil)) (print "3") nil))
+(let [] (print "1") ((let [] (print "2") (fn [a b] nil)) (print "3") nil))
 ; writes "123"
 
 ((print "1") (print "2"))

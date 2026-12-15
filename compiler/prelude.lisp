@@ -77,7 +77,7 @@
 
 (def string->bytes
   (fn [string]
-    (let ((copy (bytes (string-length string))))
+    (let [copy (bytes (string-length string))]
       (string-copy! string copy 0)
       copy)))
 
@@ -97,7 +97,7 @@
 
 (def buffer
   (fn []
-    (let ((new (array 2)))
+    (let [new (array 2)]
       (array-set! new 0 (bytes 16))
       (array-set! new 1 0)
       new)))
@@ -111,10 +111,10 @@
 ; Makes room for `count` bytes more.
 (def buffer-reserve!
   (fn [buffer count]
-    (let ((old (array-get buffer 0))
-          (needed (+ (buffer-length buffer) count)))
+    (let [old (array-get buffer 0)
+          needed (+ (buffer-length buffer) count)]
       (if (< (bytes-length old) needed)
-          (let ((new (bytes (capacity-for (bytes-length old) needed))))
+          (let [new (bytes (capacity-for (bytes-length old) needed))]
             (bytes-copy! old new 0 (buffer-length buffer))
             (array-set! buffer 0 new))))))
 
@@ -136,7 +136,7 @@
 ; What the buffer holds, as a new bytevector of that length.
 (def buffer->bytes
   (fn [buffer]
-    (let ((copy (bytes (buffer-length buffer))))
+    (let [copy (bytes (buffer-length buffer))]
       (bytes-copy! (array-get buffer 0) copy 0 (buffer-length buffer))
       copy)))
 
@@ -151,7 +151,7 @@
 
 (def table-of-size
   (fn [size]
-    (let ((new (array 3)))
+    (let [new (array 3)]
       (array-set! new 0 0)
       (array-set! new 1 (array size))
       (array-set! new 2 (array size))
@@ -161,13 +161,13 @@
 ; The slot of `key`, or the free slot where it would go.
 (def probe
   (fn [keys key slot]
-    (let ((found (array-get keys slot)))
+    (let [found (array-get keys slot)]
       (if (or (not found) (string=? found key))
           slot
           (probe keys key (bit-and (+ slot 1) (- (array-length keys) 1)))))))
 (def table-slot
   (fn [table key]
-    (let ((keys (array-get table 1)))
+    (let [keys (array-get table 1)]
       (probe keys key (bit-and (string-hash key) (- (array-length keys) 1))))))
 
 ; The value of the key, or `nil` if it has none.
@@ -178,14 +178,14 @@
 (def table-move!
   (fn [from to slot]
     (if (< slot (array-length (array-get from 1)))
-        (let ((key (array-get (array-get from 1) slot)))
+        (let [key (array-get (array-get from 1) slot)]
           (if key (table-set! to key (array-get (array-get from 2) slot)))
           (table-move! from to (+ slot 1))))))
 
 ; Doubles the number of slots.
 (def table-grow!
   (fn [table]
-    (let ((larger (table-of-size (* 2 (array-length (array-get table 1))))))
+    (let [larger (table-of-size (* 2 (array-length (array-get table 1))))]
       (table-move! table larger 0)
       (array-set! table 1 (array-get larger 1))
       (array-set! table 2 (array-get larger 2)))))
@@ -193,7 +193,7 @@
 ; A table is never more than half full, which keeps the searches short.
 (def table-set!
   (fn [table key value]
-    (let ((slot (table-slot table key)))
+    (let [slot (table-slot table key)]
       (array-set! (array-get table 2) slot value)
       (cond ((not (array-get (array-get table 1) slot))
              (array-set! (array-get table 1) slot key)
@@ -264,8 +264,8 @@
 (def sha256-extend!
   (fn [schedule i]
     (if (< i 64)
-        (let ((early (array-get schedule (- i 15)))
-              (late (array-get schedule (- i 2))))
+        (let [early (array-get schedule (- i 15))
+              late (array-get schedule (- i 2))]
           (array-set!
             schedule
             i
@@ -281,12 +281,12 @@
 (def sha256-rounds!
   (fn [state schedule i a b c d e f g h]
     (cond ((< i 64)
-           (let ((one (sum32 (sum32 h (xor3 (rotate32 e 6) (rotate32 e 11) (rotate32 e 25)))
-                             (sum32 (xor (bit-and e f) (bit-and (- 0xFFFFFFFF e) g))
-                                    (sum32 (array-get sha256-constants i)
-                                           (array-get schedule i)))))
-                 (two (sum32 (xor3 (rotate32 a 2) (rotate32 a 13) (rotate32 a 22))
-                             (xor3 (bit-and a b) (bit-and a c) (bit-and b c)))))
+           (let [one (sum32 (sum32 h (xor3 (rotate32 e 6) (rotate32 e 11) (rotate32 e 25)))
+                            (sum32 (xor (bit-and e f) (bit-and (- 0xFFFFFFFF e) g))
+                                   (sum32 (array-get sha256-constants i)
+                                          (array-get schedule i))))
+                 two (sum32 (xor3 (rotate32 a 2) (rotate32 a 13) (rotate32 a 22))
+                            (xor3 (bit-and a b) (bit-and a c) (bit-and b c)))]
              (sha256-rounds! state schedule (+ i 1) (sum32 one two) a b c (sum32 d one) e f g)))
           (t (sha256-add! state 0 a)
              (sha256-add! state 1 b)
@@ -323,8 +323,8 @@
 ; the length of the whole message in bits, in 8 bytes.
 (def sha256-finish!
   (fn [state schedule source at left length]
-    (let ((end (bytes 128))
-          (blocks (if (< left 56) 1 2)))
+    (let [end (bytes 128)
+          blocks (if (< left 56) 1 2)]
       (copy-range! source at end left 0)
       (bytes-set! end left 0x80)
       (set-big-endian-32! end (- (* blocks 64) 8) (shift-right length 29))
@@ -341,10 +341,10 @@
 ; The digest, a bytevector of 32 bytes, of the `count` bytes of the bytevector from `start` on.
 (def sha256
   (fn [source start count]
-    (let ((state (list->array '(0x6a09e667 0xbb67ae85 0x3c6ef372 0xa54ff53a
-                                0x510e527f 0x9b05688c 0x1f83d9ab 0x5be0cd19)))
-          (schedule (array 64))
-          (blocks (quotient count 64)))
+    (let [state (list->array '(0x6a09e667 0xbb67ae85 0x3c6ef372 0xa54ff53a
+                               0x510e527f 0x9b05688c 0x1f83d9ab 0x5be0cd19))
+          schedule (array 64)
+          blocks (quotient count 64)]
       (sha256-blocks! state schedule source start blocks)
       (sha256-finish! state schedule source (+ start (* blocks 64)) (bit-and count 63) count)
       (sha256-digest-from! state (bytes 32) 0))))

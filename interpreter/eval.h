@@ -7,15 +7,15 @@
  *
  * The special forms, where `...` is any number of expressions and `else` is optional:
  *
- *   (quote datum)                 (let ((name value) ...) body ...)
+ *   (quote datum)                 (let [name value ...] body ...)
  *   (if test then else)           (cond (test body ...) ...)
  *   (fn [name ...] body ...)      (and expression ...)
  *   (def name value)              (or expression ...)
  *
  * `nil` is the only false value. A body is one or more expressions, evaluated in order, and its
  * value is that of the last. `(or)`, a `cond` of which no clause matches and an `if` without the
- * branch that it takes give `nil`. `(and)` is `t`. `def` gives `nil`. The bindings of a `let` do
- * not see each other.
+ * branch that it takes give `nil`. `(and)` is `t`. `def` gives `nil`. A binding of a `let`
+ * sees those before it.
  *
  * Evaluation is left to right. A call evaluates its operator, then its operands, then checks that
  * the operator is a function and takes that many arguments. A function has a fixed number of

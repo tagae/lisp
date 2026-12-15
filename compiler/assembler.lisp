@@ -41,7 +41,7 @@
 
 (def binary->bytes
   (fn [binary]
-    (let ((all (buffer)))
+    (let [all (buffer)]
       (add-binary! all binary)
       (buffer->bytes all))))
 
@@ -97,7 +97,7 @@
 ; The signed number in a field of so many bits, which it must fit.
 (def signed-field
   (fn [n bits]
-    (let ((half (shift-left 1 (- bits 1))))
+    (let [half (shift-left 1 (- bits 1))]
       (if (and (>= n (- 0 half)) (< n half))
           (bit-and n (- (shift-left 1 bits) 1))
           (panic "an operand is out of reach")))))
@@ -112,7 +112,7 @@
 
 (def lay-out-data!
   (fn [label alignment content data]
-    (let ((end (buffer-length data)))
+    (let [end (buffer-length data)]
       (buffer-add-bytes! data (bytes (- (align-up end alignment) end)))
       (place! label 'data (buffer-length data))
       (buffer-add-bytes! data content))))
@@ -138,7 +138,7 @@
            (lay-out-data! (second fragment) (third fragment) (third (rest fragment)) data)
            references)
           ((symbol? (first fragment))
-           (let ((offset (buffer-length code)))
+           (let [offset (buffer-length code)]
              (emit-32! code (third fragment))
              (pair (pair offset fragment) references)))
           (t (lay-out-all fragment code data references)))))
@@ -152,10 +152,10 @@
 ; It places the labels of the fragment, which can therefore be assembled only once.
 (def assemble
   (fn [fragment]
-    (let ((code (buffer))
-          (data (buffer)))
-      (let ((references (lay-out fragment code data nil)))
-        (list (buffer->bytes code) (buffer->bytes data) references)))))
+    (let [code (buffer)
+          data (buffer)
+          references (lay-out fragment code data nil)]
+      (list (buffer->bytes code) (buffer->bytes data) references))))
 (def assembly-code (fn [assembly] (first assembly)))
 (def assembly-data (fn [assembly] (second assembly)))
 
@@ -172,9 +172,9 @@
 (def link-references!
   (fn [code references code-address data-address]
     (if references
-        (let ((offset (first (first references)))
-              (kind (second (first references)))
-              (target (label-address (third (first references)) code-address data-address)))
+        (let [offset (first (first references))
+              kind (second (first references))
+              target (label-address (third (first references)) code-address data-address)]
           (patch-32! code
                      offset
                      (+ (read-32 code offset)
@@ -185,7 +185,7 @@
 ; addresses.
 (def link
   (fn [assembly code-address data-address]
-    (let ((code (bytes (bytes-length (assembly-code assembly)))))
+    (let [code (bytes (bytes-length (assembly-code assembly)))]
       (bytes-copy! (assembly-code assembly) code 0 (bytes-length code))
       (link-references! code (third assembly) code-address data-address)
       code)))

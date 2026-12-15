@@ -22,7 +22,7 @@
 
 (def pv-make
   (fn [count shift root tail]
-    (let ((new (array 4)))
+    (let [new (array 4)]
       (array-set! new 0 count)
       (array-set! new 1 shift)
       (array-set! new 2 root)
@@ -45,7 +45,7 @@
 ; An array of `size` slots with the first `count` of the node, which has at least that many.
 (def pv-copy
   (fn [node size count]
-    (let ((new (array size)))
+    (let [new (array size)]
       (pv-copy-from! node new 0 count)
       new)))
 (def pv-clone (fn [node] (pv-copy node (array-length node) (array-length node))))
@@ -53,7 +53,7 @@
 ; A tail of one element.
 (def pv-single
   (fn [value]
-    (let ((new (array 1)))
+    (let [new (array 1)]
       (array-set! new 0 value)
       new)))
 
@@ -92,7 +92,7 @@
 ; A copy of the node with `value` at the index, which is in the part of the trie below it.
 (def pv-assoc-in
   (fn [node level i value]
-    (let ((copy (pv-clone node)))
+    (let [copy (pv-clone node)]
       (if (< 0 level)
           (array-set! copy
                       (pv-slot i level)
@@ -110,7 +110,7 @@
                     (pv-shift v)
                     (pv-assoc-in (pv-root v) (pv-shift v) i value)
                     (pv-tail v)))
-          (t (let ((tail (pv-clone (pv-tail v))))
+          (t (let [tail (pv-clone (pv-tail v))]
                (array-set! tail (bit-and i 31) value)
                (pv-make (pv-count v) (pv-shift v) (pv-root v) tail))))))
 
@@ -119,7 +119,7 @@
   (fn [level leaf]
     (if (identical? level 0)
         leaf
-        (let ((new (array 32)))
+        (let [new (array 32)]
           (array-set! new 0 (pv-new-path (- level 5) leaf))
           new))))
 
@@ -127,8 +127,8 @@
 ; vector before the push, so that the slot is the one of its last element.
 (def pv-push-tail
   (fn [count level parent leaf]
-    (let ((copy (pv-clone parent))
-          (slot (pv-slot (- count 1) level)))
+    (let [copy (pv-clone parent)
+          slot (pv-slot (- count 1) level)]
       (array-set! copy
                   slot
                   (cond ((identical? level 5) leaf)
@@ -141,10 +141,10 @@
 ; full gets a new one above it.
 (def pv-conj-full
   (fn [v value]
-    (let ((count (pv-count v))
-          (shift (pv-shift v)))
+    (let [count (pv-count v)
+          shift (pv-shift v)]
       (if (< (shift-left 1 shift) (shift-right count 5))
-          (let ((root (array 32)))
+          (let [root (array 32)]
             (array-set! root 0 (pv-root v))
             (array-set! root 1 (pv-new-path shift (pv-tail v)))
             (pv-make (+ count 1) (+ shift 5) root (pv-single value)))
@@ -157,25 +157,25 @@
 (def pv-conj
   (fn [v value]
     (if (< (array-length (pv-tail v)) 32)
-        (let ((size (array-length (pv-tail v))))
-          (let ((tail (pv-copy (pv-tail v) (+ size 1) size)))
-            (array-set! tail size value)
-            (pv-make (+ (pv-count v) 1) (pv-shift v) (pv-root v) tail)))
+        (let [size (array-length (pv-tail v))
+              tail (pv-copy (pv-tail v) (+ size 1) size)]
+          (array-set! tail size value)
+          (pv-make (+ (pv-count v) 1) (pv-shift v) (pv-root v) tail))
         (pv-conj-full v value))))
 
 ; A copy of the node without the last leaf of the trie, or `nil` if that leaves it empty. `count` is
 ; that of the vector before the pop, whose tail is the one element after the trie.
 (def pv-pop-tail
   (fn [count level node]
-    (let ((slot (pv-slot (- count 2) level)))
+    (let [slot (pv-slot (- count 2) level)]
       (cond ((< 5 level)
-             (let ((child (pv-pop-tail count (- level 5) (array-get node slot))))
+             (let [child (pv-pop-tail count (- level 5) (array-get node slot))]
                (if (or child (< 0 slot))
-                   (let ((copy (pv-clone node)))
+                   (let [copy (pv-clone node)]
                      (array-set! copy slot child)
                      copy))))
             ((< 0 slot)
-             (let ((copy (pv-clone node)))
+             (let [copy (pv-clone node)]
                (array-set! copy slot nil)
                copy))))))
 
@@ -183,10 +183,10 @@
 ; root left with one child is replaced by it.
 (def pv-pop-last
   (fn [v]
-    (let ((count (pv-count v))
-          (shift (pv-shift v))
-          (leaf (pv-array-for v (- (pv-count v) 2)))
-          (root (pv-pop-tail (pv-count v) (pv-shift v) (pv-root v))))
+    (let [count (pv-count v)
+          shift (pv-shift v)
+          leaf (pv-array-for v (- (pv-count v) 2))
+          root (pv-pop-tail (pv-count v) (pv-shift v) (pv-root v))]
       (cond ((not root) (pv-make (- count 1) shift pv-empty-root leaf))
             ((and (< 5 shift) (not (array-get root 1)))
              (pv-make (- count 1) (- shift 5) (array-get root 0) leaf))
@@ -198,7 +198,7 @@
     (cond ((identical? (pv-count v) 0) (pv-fail))
           ((identical? (pv-count v) 1) pv-empty)
           ((< 1 (array-length (pv-tail v)))
-           (let ((size (- (array-length (pv-tail v)) 1)))
+           (let [size (- (array-length (pv-tail v)) 1)]
              (pv-make (- (pv-count v) 1)
                       (pv-shift v)
                       (pv-root v)

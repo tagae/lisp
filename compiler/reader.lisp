@@ -39,7 +39,7 @@
 ; The position of the first byte from `at` on that is neither a blank nor in a comment.
 (def skip-blanks
   (fn [source at]
-    (let ((byte (peek source at)))
+    (let [byte (peek source at)]
       (cond ((or (identical? byte 32) (identical? byte 9) (identical? byte 10)
                  (identical? byte 13))
              (skip-blanks source (+ at 1)))
@@ -47,7 +47,7 @@
             (t at)))))
 (def skip-comment
   (fn [source at]
-    (let ((byte (peek source at)))
+    (let [byte (peek source at)]
       (cond ((or (not byte) (identical? byte 10)) (skip-blanks source at))
             (t (check-source-byte byte)
                (skip-comment source (+ at 1)))))))
@@ -58,12 +58,12 @@
 ; `nil`.
 (def read-sequence
   (fn [source at end forms]
-    (let ((next (skip-blanks source at)))
-      (let ((byte (peek source next)))
-        (cond ((identical? byte end) (pair (reverse forms) (if end (+ next 1) next)))
-              ((or (not byte) (closing-byte? byte)) (unbalanced))
-              (t (let ((read (read-form source next)))
-                   (read-sequence source (rest read) end (pair (first read) forms)))))))))
+    (let [next (skip-blanks source at)
+          byte (peek source next)]
+      (cond ((identical? byte end) (pair (reverse forms) (if end (+ next 1) next)))
+            ((or (not byte) (closing-byte? byte)) (unbalanced))
+            (t (let [read (read-form source next)]
+                 (read-sequence source (rest read) end (pair (first read) forms))))))))
 
 ; What is in front of the forms between brackets: a symbol that no source has, since no word has a
 ; `[` in it.
@@ -72,14 +72,14 @@
 
 (def read-bracketed
   (fn [source at]
-    (let ((read (read-sequence source at 93 nil)))
+    (let [read (read-sequence source at 93 nil)]
       (pair (pair bracket (first read)) (rest read)))))
 
 (def read-quoted
   (fn [source at]
-    (let ((next (skip-blanks source at)))
+    (let [next (skip-blanks source at)]
       (if (not (peek source next)) (unbalanced))
-      (let ((read (read-form source next)))
+      (let [read (read-form source next)]
         (pair (list 'quote (first read)) (rest read))))))
 
 (def escape-value
@@ -91,7 +91,7 @@
 ; The byte of a string at the position, which must be there.
 (def string-source-byte
   (fn [source at]
-    (let ((byte (peek source at)))
+    (let [byte (peek source at)]
       (if (not byte) (compile-error 13 "unterminated string"))
       (check-source-byte byte)
       byte)))
@@ -99,7 +99,7 @@
 ; The rest of a string, whose bytes so far are in `text`.
 (def read-string
   (fn [source at text]
-    (let ((byte (string-source-byte source at)))
+    (let [byte (string-source-byte source at)]
       (cond ((identical? byte 34) (pair (buffer->string text) (+ at 1)))
             ((identical? byte 92)
              (buffer-push! text (escape-value (string-source-byte source (+ at 1))))
@@ -120,7 +120,7 @@
 ; The rest of a word, whose bytes so far are in `word`.
 (def scan-word
   (fn [source at word]
-    (let ((byte (peek source at)))
+    (let [byte (peek source at)]
       (cond ((and byte (symbol-byte? byte))
              (buffer-push! word byte)
              (scan-word source (+ at 1) word))
@@ -150,7 +150,7 @@
 (def parse-digits
   (fn [word at base total]
     (if (< at (string-length word))
-        (let ((digit (digit-value (string-byte word at))))
+        (let [digit (digit-value (string-byte word at))]
           (if (or (not digit) (>= digit base)) (compile-error 14 "bad integer"))
           (parse-digits word
                         (+ at 1)
@@ -168,30 +168,30 @@
 
 (def parse-integer
   (fn [word]
-    (let ((start (if (sign-byte? (string-byte word 0)) 1 0))
-          (negative (identical? (string-byte word 0) 45)))
-      (let ((hexadecimal (hexadecimal-at? word start)))
-        (let ((at (if hexadecimal (+ start 2) start)))
-          (if (identical? at (string-length word)) (compile-error 14 "bad integer"))
-          (let ((total (parse-digits word at (if hexadecimal 16 10) 0)))
-            (if (or (not total)
-                    (and (not negative) (identical? total smallest-fixnum)))
-                (compile-error 15 "integer out of range"))
-            (if negative total (- 0 total))))))))
+    (let [start (if (sign-byte? (string-byte word 0)) 1 0)
+          negative (identical? (string-byte word 0) 45)
+          hexadecimal (hexadecimal-at? word start)
+          at (if hexadecimal (+ start 2) start)]
+      (if (identical? at (string-length word)) (compile-error 14 "bad integer"))
+      (let [total (parse-digits word at (if hexadecimal 16 10) 0)]
+        (if (or (not total)
+                (and (not negative) (identical? total smallest-fixnum)))
+            (compile-error 15 "integer out of range"))
+        (if negative total (- 0 total))))))
 
 (def read-word
   (fn [source at]
-    (let ((scanned (scan-word source at (buffer))))
-      (let ((word (first scanned)))
-        (pair (cond ((looks-like-integer? word) (parse-integer word))
-                    ((string=? word "nil") nil)
-                    (t (symbol word)))
-              (rest scanned))))))
+    (let [scanned (scan-word source at (buffer))
+          word (first scanned)]
+      (pair (cond ((looks-like-integer? word) (parse-integer word))
+                  ((string=? word "nil") nil)
+                  (t (symbol word)))
+            (rest scanned)))))
 
 ; The form at the position, which is neither a blank, a comment nor the end.
 (def read-form
   (fn [source at]
-    (let ((byte (peek source at)))
+    (let [byte (peek source at)]
       (cond ((identical? byte 40) (read-sequence source (+ at 1) 41 nil))
             ((identical? byte 91) (read-bracketed source (+ at 1)))
             ((identical? byte 39) (read-quoted source (+ at 1)))

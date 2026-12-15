@@ -11,7 +11,7 @@
 
 (def string-append
   (fn [a b]
-    (let ((joined (bytes (+ (string-length a) (string-length b)))))
+    (let [joined (bytes (+ (string-length a) (string-length b)))]
       (string-copy! a joined 0)
       (string-copy! b joined (string-length a))
       (bytes->string joined (bytes-length joined)))))
@@ -20,8 +20,8 @@
 ; the smallest fixnum, which has no positive counterpart.
 (def decimal-digits
   (fn [number digits]
-    (let ((more (pair (- 48 (remainder number 10)) digits))
-          (left (quotient number 10)))
+    (let [more (pair (- 48 (remainder number 10)) digits)
+          left (quotient number 10)]
       (if (identical? left 0) more (decimal-digits left more)))))
 
 (def push-all!
@@ -50,7 +50,7 @@
 
 (def integer->string
   (fn [number]
-    (let ((text (buffer)))
+    (let [text (buffer)]
       (if (< number 0) (buffer-push! text 45))
       (push-all! text (decimal-digits (if (< number 0) number (- 0 number)) nil))
       (buffer->string text))))

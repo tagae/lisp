@@ -27,19 +27,19 @@
 ; call of itself, which is generated inline.
 (def primitive-definition
   (fn [entry]
-    (let ((name (first entry))
-          (parameters (take parameter-names (second entry))))
+    (let [name (first entry)
+          parameters (take parameter-names (second entry))]
       (list 'def name (list 'fn (pair bracket parameters) (pair name parameters))))))
 
 ; The executable, as a bytevector, of the forms of a program, which have passed the checks.
 (def compile-program
   (fn [target forms]
-    (let ((program (append (map primitive-definition inline-primitives) forms)))
+    (let [program (append (map primitive-definition inline-primitives) forms)]
       (begin-program! target program)
-      (let ((assembly (assemble (list (emit-start-up)
-                                      (map generate-top-level program)
-                                      (emit-exit)
-                                      (emit-routines)))))
+      (let [assembly (assemble (list (emit-start-up)
+                                     (map generate-top-level program)
+                                     (emit-exit)
+                                     (emit-routines)))]
         (if (macos?) (mach-o-executable assembly) (elf-executable assembly))))))
 
 (def read-files
@@ -62,8 +62,8 @@
 (def compile-command
   (fn [words]
     (if (< (length words) 3) (usage))
-    (let ((target (target-named (first words)))
-          (forms (read-files (rest (rest words)) nil)))
+    (let [target (target-named (first words))
+          forms (read-files (rest (rest words)) nil)]
       (check-program forms)
       (write-file (second words) (compile-program target forms)))))
 

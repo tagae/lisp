@@ -76,14 +76,14 @@
 (def walk
   (fn [v model seed step steps conj-limit assoc-limit]
     (if (< step steps)
-        (let ((roll (remainder seed 100))
-              (seed2 (next-random seed))
-              (value (+ (* step 7) 1)))
+        (let [roll (remainder seed 100)
+              seed2 (next-random seed)
+              value (+ (* step 7) 1)]
           (cond ((or (< roll conj-limit) (identical? (pv-count v) 0))
                  (walk-on (pv-conj v value) (model-conj model value) seed2 step steps conj-limit
                           assoc-limit))
                 ((< roll assoc-limit)
-                 (let ((i (remainder seed2 (+ (pv-count v) 1))))
+                 (let [i (remainder seed2 (+ (pv-count v) 1))]
                    (walk-on (pv-assoc v i value) (model-assoc model i value) (next-random seed2)
                             step steps conj-limit assoc-limit)))
                 (t (walk-on (pv-pop v) (model-pop model) seed2 step steps conj-limit
@@ -109,10 +109,10 @@
 ; Up past the size where the trie gets a level, back down below it, around, and down to nothing.
 (def run-walks
   (fn []
-    (let ((up (walk pv-empty nil 1 0 1250 94 97)))
-      (let ((down (walk (first up) (rest up) 7 0 500 10 20)))
-        (let ((around (walk (first down) (rest down) 13 0 600 45 55)))
-          (pop-all (first around) (rest around)))))))
+    (let [up (walk pv-empty nil 1 0 1250 94 97)
+          down (walk (first up) (rest up) 7 0 500 10 20)
+          around (walk (first down) (rest down) 13 0 600 45 55)]
+      (pop-all (first around) (rest around)))))
 
 (run-walks)
 (check-snapshots (array-get snapshots 0))

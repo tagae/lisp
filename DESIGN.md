@@ -414,11 +414,11 @@ the symbol `a`, a quote and the symbol `b`. Every other ASCII punctuation charac
 outside strings and comments. That reserves `{ } : # @ ^ ~ & % $ | \ _`, the backquote and the
 comma, so the later languages can give them a meaning without changing any Lisp-0 program.
 
-**Brackets** hold the parameters of a `fn`, as they do in the full language, so that no language has
-two ways to write them. Anywhere else, a quoted datum included, they are a malformed special form,
-which leaves `[a b]` for the vectors of the later languages. They are syntax alone: no vector is
-made, and the operands of a call are passed on the stack. The interpreter reads them as it does
-parentheses, and the compiler tells them apart.
+**Brackets** hold the parameters of a `fn` and the bindings of a `let`, as they do in the full
+language, so that no language has two ways to write them. Anywhere else, a quoted datum included,
+they are a malformed special form, which leaves `[a b]` for the vectors of the later languages. They
+are syntax alone: no vector is made, and the operands of a call are passed on the stack. The
+interpreter reads them as it does parentheses, and the compiler tells them apart.
 
 **Literals.** An integer is an optional sign, `+` or `-`, and then decimal digits or, after `0x` in
 lower case, hexadecimal digits in either case. A word that starts like an integer, with an optional
@@ -433,8 +433,9 @@ fit a fixnum is an error. In a string, `\n`, `\\` and `\"` are the only escapes.
 * `def` of a name that is already defined, a primitive's included, is an error. The runtime's
   definitions of the [duals](#source-files-and-who-runs-them) are not redefinitions: in compiled
   code a dual has no other definition.
-* A `let` is the application of a `fn`: `(let ((name value) ...) body ...)` is
-  `((fn [name ...] body ...) value ...)`, so its bindings do not see each other.
+* A `let` of one binding is the application of a `fn`: `(let [name value] body ...)` is
+  `((fn [name] body ...) value)`. With more bindings, each is a `let` around the rest, so a binding
+  sees those before it, and a name that comes again hides the one before.
 
 This keeps closure conversion a flat copy of captured values, with no assignment conversion and no
 letrec. Local recursive helpers are written as top-level definitions. The middle language adds local

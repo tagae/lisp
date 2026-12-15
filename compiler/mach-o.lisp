@@ -35,8 +35,8 @@
 ; the signature.
 (def mach-o-layout
   (fn [code-offset code-length data-length]
-    (let ((text (align-up (+ code-offset code-length) mach-o-page))
-          (data (align-up (if (< 0 data-length) data-length 1) mach-o-page)))
+    (let [text (align-up (+ code-offset code-length) mach-o-page)
+          data (align-up (if (< 0 data-length) data-length 1) mach-o-page)]
       (list->array (list code-offset
                          code-length
                          text
@@ -96,8 +96,8 @@
 
 (def segments
   (fn [layout]
-    (let ((text (text-length-of layout))
-          (linkedit (linkedit-of layout)))
+    (let [text (text-length-of layout)
+          linkedit (linkedit-of layout)]
       (list (segment "__PAGEZERO" 0 mach-o-base 0 0 no-access 0)
             (segment "__TEXT" mach-o-base text 0 text read-execute 1)
             (section "__text" "__TEXT"
@@ -212,7 +212,7 @@
 ; `hashes`, which are in reverse order.
 (def page-hashes
   (fn [file at hashes]
-    (let ((left (- (bytes-length file) at)))
+    (let [left (- (bytes-length file) at)]
       (if (< 0 left)
           (page-hashes file
                        (+ at signature-page)
@@ -223,9 +223,9 @@
 ; The signature of the file, which goes at its end: a blob of one blob, the code directory.
 (def signature
   (fn [file layout]
-    (let ((limit (bytes-length file))
-          (name-length (+ (string-length signature-identifier) 1))
-          (length (signature-length-of layout)))
+    (let [limit (bytes-length file)
+          name-length (+ (string-length signature-identifier) 1)
+          length (signature-length-of layout)]
       (list (big-32 0xFADE0CC0) ; A blob of blobs,
             (big-32 length)
             (big-32 1) ; of one,
@@ -255,17 +255,17 @@
 ; The executable of an assembly, as a bytevector.
 (def mach-o-executable
   (fn [assembly]
-    (let ((data (assembly-data assembly))
-          (commands-length (bytes-length (binary->bytes (load-commands (mach-o-layout 0 0 0))))))
-      (let ((layout (mach-o-layout (align-up (+ 32 commands-length) 16)
-                                   (bytes-length (assembly-code assembly))
-                                   (bytes-length data))))
-        (let ((headers (binary->bytes (list (header commands-length) (load-commands layout))))
-              (code (link assembly
-                          (+ mach-o-base (code-offset-of layout))
-                          (+ mach-o-base (text-length-of layout)))))
-          (let ((signed (binary->bytes
-                          (list (padded headers (code-offset-of layout))
-                                (padded code (- (text-length-of layout) (code-offset-of layout)))
-                                (padded data (data-segment-of layout))))))
-            (binary->bytes (list signed (signature signed layout)))))))))
+    (let [data (assembly-data assembly)
+          commands-length (bytes-length (binary->bytes (load-commands (mach-o-layout 0 0 0))))
+          layout (mach-o-layout (align-up (+ 32 commands-length) 16)
+                                (bytes-length (assembly-code assembly))
+                                (bytes-length data))
+          headers (binary->bytes (list (header commands-length) (load-commands layout)))
+          code (link assembly
+                     (+ mach-o-base (code-offset-of layout))
+                     (+ mach-o-base (text-length-of layout)))
+          signed (binary->bytes
+                   (list (padded headers (code-offset-of layout))
+                         (padded code (- (text-length-of layout) (code-offset-of layout)))
+                         (padded data (data-segment-of layout))))]
+      (binary->bytes (list signed (signature signed layout))))))

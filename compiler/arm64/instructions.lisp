@@ -205,7 +205,7 @@
           ((identical? kind 'conditional-branch)
            (shift-left (signed-field (shift-right (- target at) 2) 19) 5))
           ((identical? kind 'page)
-           (let ((pages (signed-field (- (shift-right target 12) (shift-right at 12)) 21)))
+           (let [pages (signed-field (- (shift-right target 12) (shift-right at 12)) 21)]
              (+ (shift-left (bit-and pages 3) 29)
                 (shift-left (shift-right pages 2) 5))))
           (t (shift-left (bit-and target 0xFFF) 10)))))

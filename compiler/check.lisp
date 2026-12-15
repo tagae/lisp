@@ -48,7 +48,7 @@
 ; Fails unless the list has from `least` to `most` elements. `most` may be `nil`, for no limit.
 (def check-count
   (fn [list least most]
-    (let ((count (length list)))
+    (let [count (length list)]
       (if (or (< count least) (and most (< most count))) (malformed)))))
 
 (def check-list
@@ -79,31 +79,28 @@
 ; body is one expression or more.
 (def check-function
   (fn [operands]
-    (let ((parameters (first operands)))
+    (let [parameters (first operands)]
       (check-count operands 2 nil)
       (cond ((symbol? parameters) (check-name parameters))
             ((bracketed? parameters) (check-parameters (rest parameters) nil))
             (t (malformed)))
       (check-all (rest operands)))))
 
-; The bindings and their values, in the order of the source. `names` are those of the bindings
-; before them.
+; The bindings are names, each with its value after it. A name may come again, which hides the one
+; before it.
 (def check-bindings
-  (fn [bindings names]
-    (if bindings
-        (let ((binding (first bindings)))
-          (check-list binding)
-          (check-count binding 2 2)
-          (check-name (first binding))
-          (if (member? (first binding) names) (malformed))
-          (check-expression (second binding))
-          (check-bindings (rest bindings) (pair (first binding) names))))))
+  (fn [bindings]
+    (cond (bindings
+           (check-name (first bindings))
+           (if (not (rest bindings)) (malformed))
+           (check-expression (second bindings))
+           (check-bindings (rest (rest bindings)))))))
 
 (def check-let
   (fn [operands]
     (check-count operands 2 nil)
-    (check-list (first operands))
-    (check-bindings (first operands) nil)
+    (if (not (bracketed? (first operands))) (malformed))
+    (check-bindings (rest (first operands)))
     (check-all (rest operands))))
 
 ; A clause is a test and one expression or more.
@@ -117,7 +114,7 @@
 
 (def check-call
   (fn [form]
-    (let ((entry (entry-of (first form) compile-only-primitives)))
+    (let [entry (entry-of (first form) compile-only-primitives)]
       (cond (entry
              (check-count (rest form) (second entry) (second entry))
              (check-all (rest form)))
@@ -134,8 +131,8 @@
 
 (def check-form
   (fn [form]
-    (let ((head (first form))
-          (operands (rest form)))
+    (let [head (first form)
+          operands (rest form)]
       (cond ((identical? head bracket) (malformed))
             ((identical? head 'quote)
              (check-count operands 1 1)
@@ -169,7 +166,7 @@
 (def check-top-level
   (fn [forms defined]
     (if forms
-        (let ((form (first forms)))
+        (let [form (first forms)]
           (cond ((and (pair? form) (identical? (first form) 'def))
                  (check-top-level (rest forms) (check-definition (rest form) defined)))
                 (t (check-expression form)
