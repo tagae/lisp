@@ -53,8 +53,8 @@ passes, no intermediate representation, no cleverness.
 * garbage collection, macros and `eval`;
 * a standard library with persistent collections, written in the full language. Since the compiler
   itself stays in Lisp-0, this library is the proof that the full language is not a toy;
-* floating point, typed arrays and linear algebra fast enough for AI, machine learning and 3D
-  graphics, using the vector instructions of the CPU where there are any (see
+* integers of any size, ratios, floats, and linear algebra fast enough for AI, machine learning and
+  3D graphics, using the vector instructions of the CPU where there are any (see
   [To design](#to-design));
 * conditions and restarts, as in Common Lisp: handlers run at the point of the error, without
   unwinding the stack, and can pick a restart;
@@ -150,18 +150,75 @@ Not in the middle language: a macro cannot take the name `fn`, so the bootstrap 
 would grow, for what the second compiler's source can do without. Open: patterns for maps, and the
 error that a nested mismatch gives.
 
-**Numerics and linear algebra.** The language is to be fast on the arithmetic of AI, machine
-learning and 3D graphics: dense arrays of floats and small integers, with elementwise operations,
-reductions and matrix products on them, and for graphics small vectors, matrices and quaternions. It
-is to use the vector instructions of the CPU where there are any. Floats belong to the full
-language, not to Lisp-0, and neither compiler's own source uses them. The scalar float is not what
-makes this fast, since a boxed value costs more than the arithmetic on it:
+**Persistent collections.** The full language has immutable lists, vectors, maps and sets, and
+keywords beside symbols, written as in Clojure. They are made of Lisp-0's mutable types, which stay
+for what must be changed in place: a node of a vector or of a map is an array, and `bytes` are what
+a file or a socket is read into. No Lisp-0 program can make one of the new types, so `first`, `+`
+and the rest can take them without changing what a Lisp-0 program means.
 
-* **Typed arrays are the basic type.** They are contiguous and unboxed, of an element type (`f32`,
-  `f64`, `f16`, `bf16`, small integers), so that a kernel runs over the memory itself. A scalar
-  float is boxed unless the type system lets the compiler keep it in a register, which makes this
-  the first job of gradual typing and of the optimizer. The object model leaves room for both: type
-  codes and tags that Lisp-0 does not use.
+* A collection needs a type of its own, which the prototype in `library/persistent-vector.lisp` goes
+  without: the middle language is to have a way to define one.
+* A macro gets `[a b]` as data, and it must get the same in the middle language as in the full one,
+  since the second compiler compiles itself. The middle language therefore has the vectors already.
+* Maps and sets need equality and a hash by contents.
+
+**Vectors** are both the collection to index and the numerical workhorse. There is one type, whose
+storage the language chooses, and nothing but speed tells one storage from another: equality, hash
+and the order of a reduction are those of the elements.
+
+* A vector is made as one contiguous block. Its storage follows its values: if they are all `f32` or
+  all `f64`, they are unboxed. One value of another type makes it a block of tagged words, so a
+  program that counts on the speed converts with `(f32 v)` or `(f64 v)`.
+* Up to 32 elements, an update copies the block, which costs no more than copying a leaf of a trie.
+  Points, quaternions and 4×4 matrices are therefore always blocks.
+* Above that, an update gives a vector that refers to the same block and adds a trie of the leaves
+  that changed, where an empty slot stands for what the block has there. The block is never copied,
+  however many vectors are made from one, and each leaf has the storage that suits its own values.
+* Arithmetic on whole vectors makes one block of a trie first, and gives a block. A vector that was
+  built one element at a time is thus as good as any from its first operation on.
+* `bytes` say nothing of what they hold, so reading numbers from them names the format.
+
+**Numbers**, in the spirit of Common Lisp: integers of any size, ratios and floats, in the full
+language alone. Arithmetic moves between a fast representation and a slow one by itself, and a
+program sees only the value.
+
+* **Integers.** A result that does not fit a fixnum is a bignum, and one that does is always a
+  fixnum. Since the tag of a fixnum is zero, the overflow flag of the machine's addition is the
+  check. Lisp-0 leaves overflow undefined and rejects the literals that do not fit, so none of its
+  programs changes meaning.
+* **Ratios.** `/` is exact: `(/ 1 3)` is `1/3`, which is also a literal. `quotient` still truncates.
+  A ratio of two fixnums is not kept in lowest terms, so that a long computation does not pay for a
+  greatest common divisor at each step. It is reduced when an operation would otherwise make a
+  bignum of either term, and when a term is read: by `numerator`, `denominator`, printing or a hash.
+  One that comes to an integer is that integer to all that can tell, such as `integer?` or an index.
+* **A ratio with a bignum in it is always in lowest terms**: it has no fast representation left to
+  stay in, and would only grow. The sum of `1/k` for `k` up to 200 has a denominator of over 1,200
+  bits unreduced, and of under 300 reduced.
+* **Floats** are `f32` or `f64`. A literal such as `0.1` is an `f32`, and `0.1d0` is an `f64`. An
+  operation on two types gives the wider one, in the order integer, ratio, `f32`, `f64`. An `f32`
+  fits in a tagged word. So does an `f64` whose exponent takes no more than 8 bits, from about 1e-38
+  to 1e38, with all of its precision, and any other is boxed: this is to floats what fixnums and
+  bignums are to integers.
+* **Exact from inexact.** `rational` gives the exact value of a float, so `(rational 0.1)` is
+  `13421773/134217728`, and `rationalize` the simplest ratio that rounds to it, so
+  `(rationalize 0.1)` is `1/10`.
+* `identical?` compares two numbers by type and value, as `eql` does in Common Lisp, so that it does
+  not tell a boxed number from one that is not.
+* Neither compiler's own source uses a bignum, a ratio or a float.
+
+Open: floats of any precision. An integer that overflows shows that it needs more room, but nearly
+every operation on floats rounds, so nothing shows when an `f64` should grow. They would be asked
+for, with a precision that operations then keep. Also open: whether `=` holds between a float and an
+exact number of the same value.
+
+**Numerics and linear algebra.** The language is to be fast on the arithmetic of AI, machine
+learning and 3D graphics: vectors of floats and small integers, with elementwise operations,
+reductions and matrix products on them, and for graphics small vectors, matrices and quaternions. It
+is to use the vector instructions of the CPU where there are any.
+
+* **A kernel runs over the memory itself**, which the block of a vector of floats allows. Keeping a
+  scalar float untagged in a register, from one operation to the next, is the first job of gradual
+  typing and of the optimizer.
 * **Vector instructions.** Advanced SIMD (NEON) is part of ARMv8-A, so the baseline needs no
   detection and the reference platform runs it. The extensions (dot product, fp16, bf16, int8 matrix
   multiplication, SVE, SME) are used only when the runtime has found them at start-up, so an
@@ -172,14 +229,16 @@ makes this fast, since a boxed value costs more than the arithmetic on it:
   is blocked, packs its panels and runs micro-kernels tiled on the registers. Open: whether every
   executable holds the variants for each extension, or a kernel is specialised to the CPU through
   compilation into memory, with the baseline where that is refused.
-* **Immutable on the surface, in place underneath.** An operation gives a new array. The optimizer
-  fuses a chain of elementwise operations into one pass and reuses a buffer at its last use, and a
-  mutable buffer stays for the kernels. Open: how the last use is known.
+* **Immutable on the surface, in place underneath.** An operation gives a new vector. The optimizer
+  fuses a chain of elementwise operations into one pass and reuses a buffer at its last use, and the
+  kernels write to `bytes`. Open: how the last use is known.
 * **Reproducible results.** Arithmetic is IEEE 754, and no multiplication and addition is fused
   unless the program asks for it. The order of a reduction is not left to the CPU: a sum over four
   lanes and over eight round differently, so a result that depended on the vector length would
   differ between machines. Open: whether the language fixes the order, at some cost on wider
   vectors, or an unordered reduction is an operation of its own.
+* **Shapes and small formats.** Open: whether a matrix is a type or a vector with a shape, and how
+  the formats that no scalar has (`f16`, `bf16`, small integers) are stored.
 
 
 Target and host
@@ -972,16 +1031,16 @@ Nothing else matters until lc1 == lc2.
 ### Generation one — the two languages
 
 1. **The middle language.** The bootstrap compiler learns to compile into memory, then macros on
-   that (see [Compilation into memory](#compilation-into-memory)) and local mutation. It then stops
-   growing.
+   that (see [Compilation into memory](#compilation-into-memory)), local mutation, a way to define
+   types, and the persistent vectors that a macro gets for brackets. It then stops growing.
 2. **The second compiler**, written in the middle language. At first it accepts the middle language
    and optimizes nothing.
 3. **Garbage collection**, in the runtime that the second compiler emits: mark-sweep, with
    conservative scanning of the machine stack. sc2 is the first build that collects (see
    [Two compilers](#two-compilers)).
 4. **The full language**, in the second compiler: `eval`, compiled into memory as macros are, a REPL
-   over it, richer numerics (floats and typed arrays), and the richer syntax: brackets, braces and
-   other sugar, in the manner of Clojure.
+   over it, numbers beyond fixnums, and the richer syntax: keywords, the literals of vectors, maps
+   and sets, and other sugar, in the manner of Clojure.
 5. **The standard library** with persistent collections and linear algebra, written in the full
    language, and the language reference.
 
