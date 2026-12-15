@@ -186,7 +186,7 @@ static value primitive_shift_right(const value *x) {
     return shift_signed(x[0], count) & ~TAG_MASK;
 }
 
-/* Strings, bytevectors and vectors. */
+/* Strings, bytevectors and arrays. */
 
 /* The index x into an object of this type, `object` being checked first. */
 static uint64_t check_index(value object, enum type type, value x) {
@@ -246,18 +246,18 @@ static value primitive_bytes_set(const value *x) {
     return NIL;
 }
 
-static value primitive_vector(const value *x) { return make_vector(check_length(x[0])); }
+static value primitive_array(const value *x) { return make_array(check_length(x[0])); }
 
-static value primitive_vector_length(const value *x) { return length_of(x[0], TYPE_VECTOR); }
+static value primitive_array_length(const value *x) { return length_of(x[0], TYPE_ARRAY); }
 
-static value primitive_vector_get(const value *x) {
-    uint64_t i = check_index(x[0], TYPE_VECTOR, x[1]);
+static value primitive_array_get(const value *x) {
+    uint64_t i = check_index(x[0], TYPE_ARRAY, x[1]);
 
     return object_words(x[0])[i];
 }
 
-static value primitive_vector_set(const value *x) {
-    uint64_t i = check_index(x[0], TYPE_VECTOR, x[1]);
+static value primitive_array_set(const value *x) {
+    uint64_t i = check_index(x[0], TYPE_ARRAY, x[1]);
 
     object_words(x[0])[i] = x[2];
     return NIL;
@@ -303,10 +303,10 @@ static const struct {
     {"bytes-length", 1, primitive_bytes_length},
     {"bytes-get", 2, primitive_bytes_get},
     {"bytes-set!", 3, primitive_bytes_set},
-    {"vector", 1, primitive_vector},
-    {"vector-length", 1, primitive_vector_length},
-    {"vector-get", 2, primitive_vector_get},
-    {"vector-set!", 3, primitive_vector_set},
+    {"array", 1, primitive_array},
+    {"array-length", 1, primitive_array_length},
+    {"array-get", 2, primitive_array_get},
+    {"array-set!", 3, primitive_array_set},
     {"symbol", 1, primitive_symbol},
     {"symbol-name", 1, primitive_symbol_name},
 };

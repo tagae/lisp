@@ -5,7 +5,7 @@
  *
  * An error ends the process, so check/errors runs this program once for each error that it checks:
  * `check-object fail STATUS` reports the error of that status, and `check-object exhaust-bytes`,
- * `exhaust-vector` and `exhaust-object` ask for more than the heap can hold.
+ * `exhaust-array` and `exhaust-object` ask for more than the heap can hold.
  */
 
 #include "../interpreter/object.h"
@@ -86,36 +86,36 @@ static void check_byte_objects(void) {
     CHECK(has_type(make_byte_object(TYPE_STRING, 1), TYPE_STRING));
 }
 
-static void check_vectors(void) {
-    value vector = make_vector(3);
+static void check_arrays(void) {
+    value array = make_array(3);
 
-    CHECK(has_type(vector, TYPE_VECTOR));
-    CHECK(object_length(vector) == 3);
-    CHECK(object_words(vector)[0] == NIL);
-    CHECK(object_words(vector)[2] == NIL);
-    CHECK(object_length(make_vector(0)) == 0);
+    CHECK(has_type(array, TYPE_ARRAY));
+    CHECK(object_length(array) == 3);
+    CHECK(object_words(array)[0] == NIL);
+    CHECK(object_words(array)[2] == NIL);
+    CHECK(object_length(make_array(0)) == 0);
 }
 
 /* Allocations of all sizes, within a block and over several, do not overlap. */
 static void check_growth(void) {
     static const uint64_t sizes[] = {1, 100000, 131070, 131071, 131072, 400000, 3, 50000, 90000};
-    value vectors[sizeof sizes / sizeof sizes[0]];
+    value arrays[sizeof sizes / sizeof sizes[0]];
     size_t count = sizeof sizes / sizeof sizes[0];
     size_t n;
     uint64_t i;
 
     for (n = 0; n < count; n++) {
-        vectors[n] = make_vector(sizes[n]);
+        arrays[n] = make_array(sizes[n]);
         for (i = 0; i < sizes[n]; i++) {
-            object_words(vectors[n])[i] = make_fixnum(n);
+            object_words(arrays[n])[i] = make_fixnum(n);
         }
     }
     for (n = 0; n < count; n++) {
         uint64_t wrong = 0;
 
-        CHECK(object_length(vectors[n]) == sizes[n]);
+        CHECK(object_length(arrays[n]) == sizes[n]);
         for (i = 0; i < sizes[n]; i++) {
-            wrong += object_words(vectors[n])[i] != make_fixnum(n);
+            wrong += object_words(arrays[n])[i] != make_fixnum(n);
         }
         CHECK(wrong == 0);
     }
@@ -168,11 +168,11 @@ int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "exhaust-bytes") == 0) {
         make_byte_object(TYPE_BYTES, UINT64_C(1) << 60);
     }
-    if (argc == 2 && strcmp(argv[1], "exhaust-vector") == 0) {
-        make_vector(UINT64_C(1) << 60);
+    if (argc == 2 && strcmp(argv[1], "exhaust-array") == 0) {
+        make_array(UINT64_C(1) << 60);
     }
     if (argc == 2 && strcmp(argv[1], "exhaust-object") == 0) {
-        make_object(TYPE_VECTOR, 0, UINT64_MAX);
+        make_object(TYPE_ARRAY, 0, UINT64_MAX);
     }
     if (argc > 1) {
         return 2;
@@ -181,7 +181,7 @@ int main(int argc, char **argv) {
     check_pairs();
     check_pair_size();
     check_byte_objects();
-    check_vectors();
+    check_arrays();
     check_growth();
     check_symbols();
     if (failures > 0) {

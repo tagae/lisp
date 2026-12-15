@@ -195,8 +195,8 @@ On **Linux** the target is a generic 64-bit ARM machine: plain ARMv8-A, ignoring
 extensions. Output is a static ELF written directly by the compiler — no object files, no
 relocations, no `PT_INTERP`, no libc. Everything the runtime needs comes from raw syscalls. The
 arm64 Linux syscall ABI is the same on every machine, so nothing in the output is specific to a
-board. The vector extensions that some cores add are the one exception, chosen at run time and
-never assumed (see [To design](#to-design)).
+board. The vector extensions that some cores add are the one exception, chosen at run time and never
+assumed (see [To design](#to-design)).
 
 **The reference platform is QEMU's `virt` machine** (`qemu-system-aarch64 -M virt`) running a stock
 arm64 Linux kernel. It uses a CPU model with no extensions beyond ARMv8.0-A, such as
@@ -339,7 +339,7 @@ implemented twice: in C in the interpreter, and in the code generator.
 reserved, and so are `set!`, which has no meaning in Lisp-0 and is kept for the later languages, `t`
 and `nil`: they cannot name a global, a parameter or a `let` binding.
 
-**Data**: pairs, interned symbols, fixnums, strings, bytevectors, vectors, functions and `nil`.
+**Data**: pairs, interned symbols, fixnums, strings, bytevectors, arrays, functions and `nil`.
 
 **Left out**, and why:
 
@@ -356,18 +356,19 @@ and `nil`: they cannot name a global, a parameter or a `let` binding.
   a float there is written with a digit before the point, since `.5` is a Lisp-0 symbol (see
   [To design](#to-design)).
 * *Assignment.* `set!` would be one more special form, with an error of its own for a primitive that
-  it targets, for the compiler's state alone, which vectors of one element hold as well.
+  it targets, for the compiler's state alone, which arrays of one element hold as well.
 * *Parameters before a rest list, and `apply`.* A function takes a fixed number of arguments or all
   of them as one list, and the compiler never calls a function with a list of arguments.
 * *Structural equality.*
-* *Type tests for strings, bytevectors and vectors.* The compiler never needs one: what it tells
+* *Type tests for strings, bytevectors and arrays.* The compiler never needs one: what it tells
   apart are forms, which hold only pairs, symbols, integers, strings and `nil`.
 * *A loop construct.*
 
 **Names** follow one rule: Clojure's short form where it has a good one (`fn`, `def`, `let`), whole
 English words otherwise (`first` and `rest`, not `car` and `cdr`), `?` at the end of a predicate and
 `!` at the end of a mutator. The names of the special forms and primitives in this document are
-confirmed.
+confirmed. The mutable buffer of values is an `array`, since the name `vector` is for the immutable
+vectors of the full language, which could not take it from a Lisp-0 primitive.
 
 ### Semantic rules
 
@@ -388,8 +389,8 @@ converted once, by `bytes->string`. Mutation exists only in two explicit places:
 
 * bytevectors, which are mutable buffers of bytes (the assembler lays code out in one, and linking
   fills in the references in a copy of it);
-* vectors, which are mutable buffers of values (the compiler's tables are built on them and on
-  bytevectors, a label is a vector that assembling fills in once, and the target is in a vector of
+* arrays, which are mutable buffers of values (the compiler's tables are built on them and on
+  bytevectors, a label is an array that assembling fills in once, and the target is in an array of
   one element).
 
 Variables never change: a global keeps the value of its `def`.
@@ -460,7 +461,7 @@ interpreter uses the runtime's tagged words as its values, so both sides do the 
 Comparing strings by content is a Lisp-0 function in the prelude.
 
 **Quoted constants are immutable.** A literal can only be a pair, a symbol, a fixnum, a string or
-`nil`, all of which are immutable. There is no bytevector or vector literal.
+`nil`, all of which are immutable. There is no bytevector or array literal.
 
 **Each literal is one object.** Evaluating an occurrence of a literal again gives the same object,
 and no other occurrence gives it: equal literals are never merged. Symbols are the exception, since
@@ -563,20 +564,20 @@ About thirty-five. Each exists because it cannot be written in Lisp-0, except a 
 | Bits               | `bit-and`, `bit-or`, `shift-left`, `shift-right`        |
 | Strings            | `string-length`, `string-byte`, `bytes->string`         |
 | Bytevectors        | `bytes`, `bytes-length`, `bytes-get`, `bytes-set!`      |
-| Vectors            | `vector`, `vector-length`, `vector-get`, `vector-set!`  |
+| Arrays             | `array`, `array-length`, `array-get`, `array-set!`      |
 | Symbols            | `symbol`, `symbol-name`                                 |
 | System             | `read-file`, `write-file`, `write`, `arguments`, `exit` |
 
 The last two groups are the **duals** (see below). Everything else that the compiler uses (list
 functions, string comparison, buffers, hash tables, SHA-256) is Lisp-0 code in the prelude.
 
-**Parameters.** `b` is a bytevector, `v` a vector, `s` a string, `i` an index, `n` a fixnum and `x`
+**Parameters.** `b` is a bytevector, `v` an array, `s` a string, `i` an index, `n` a fixnum and `x`
 any value:
 
 * `(bytes n)` is a new bytevector of `n` zero bytes. `(bytes-get b i)` and `(bytes-set! b i n)`,
   with `n` in 0–255, read and write one byte.
-* `(vector n)` is a new vector of `n` elements, each `nil`. `(vector-get v i)` and
-  `(vector-set! v i x)` read and write one element.
+* `(array n)` is a new array of `n` elements, each `nil`. `(array-get v i)` and `(array-set! v i x)`
+  read and write one element.
 * `(bytes->string b n)` is the string of the first `n` bytes of `b`. An `n` outside 0 to the length
   of `b`, or a byte above 127 among those bytes, is `value out of range`. `(string-byte s i)` reads
   one byte of a string.
@@ -589,7 +590,7 @@ any value:
   `(exit n)` takes `n` in 0–255.
 * `shift-right` keeps the sign.
 
-`bytes-set!`, `vector-set!`, `write` and `write-file` return `nil`.
+`bytes-set!`, `array-set!`, `write` and `write-file` return `nil`.
 
 **Primitives are values.** The name of a primitive is a global whose value is a function, which can
 be passed around and called like any other. It cannot be defined again, so compiled code can always
@@ -644,7 +645,7 @@ so there are as few as possible and their contracts are as narrow as possible:
   bytevector. `write` sends a bytevector to stdout or stderr. `arguments` returns the command-line
   arguments as a list of strings. `exit` ends the program with a status.
 * `symbol` returns the unique symbol with a given name, and `symbol-name` its name. In compiled code
-  the symbol table is a hash table over vectors, hashed by the contents of the name. The compiler
+  the symbol table is a hash table over arrays, hashed by the contents of the name. The compiler
   emits `symbol-name` inline.
 * A dual succeeds completely or fails with an error from the table. It never returns an error value,
   so a Lisp-0 program cannot observe a failure.
@@ -707,7 +708,7 @@ header words and object layouts (see [Object model](#object-model)), allocated f
 This removes whole classes of divergence: `identical?` is a word comparison, fixnums wrap at 61 bits
 because they are tagged words, and the interpreter doubles as the reference for the heap layout that
 the compiled runtime can be checked against. The sharing covers data: pairs, strings, bytevectors
-and vectors. Functions and the insides of symbols may differ, which no program can observe.
+and arrays. Functions and the insides of symbols may differ, which no program can observe.
 
 **Structure.**
 
@@ -786,10 +787,10 @@ Committed before any code generation:
   bytes rather than 24.
 * **A header word on every other heap object**: the type code in the low 8 bits and the length in
   the 56 above. The length counts the bytes of a string or a bytevector, and the elements of a
-  vector.
+  array.
 * **Layouts.** A pair is `first` and `rest`. A string or a bytevector is its header and its bytes,
-  padded with zeros to 8 bytes. A vector is its header and its elements. The type codes are 1 for a
-  symbol, 2 for a string, 3 for a bytevector, 4 for a vector and 5 for a function.
+  padded with zeros to 8 bytes. An array is its header and its elements. The type codes are 1 for a
+  symbol, 2 for a string, 3 for a bytevector, 4 for an array and 5 for a function.
 * **A contiguous bump-allocated heap**: reserve a large region up front as inaccessible
   (`PROT_NONE`), which no system counts against its memory, and make it readable and writable in
   chunks as the heap reaches them. `MAP_NORESERVE` would not do: Linux ignores it under strict
@@ -826,7 +827,7 @@ Code generation notes
   distant target (a shared error handler, the runtime) is an inverted conditional branch over an
   unconditional `b`.
 * **Lookup tables** (the slots of the globals, the symbols) are open-addressing hash tables built in
-  Lisp-0 over vectors and bytevectors, keyed by the contents of names.
+  Lisp-0 over arrays and bytevectors, keyed by the contents of names.
 * **No intermediate representation.** The generator walks the checked forms and gives the code of
   each. A value is left in `x0`.
 * **A stack of its own for Lisp code**, addressed by `x28`, with `x29` as the frame pointer. `sp` is

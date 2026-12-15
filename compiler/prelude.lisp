@@ -91,18 +91,18 @@
         hash)))
 (def string-hash (fn (string) (string-hash-from string 0 0)))
 
-; Buffers: sequences of bytes that grow at the end. A buffer is a vector of a bytevector, which may
+; Buffers: sequences of bytes that grow at the end. A buffer is an array of a bytevector, which may
 ; be longer than what it holds, and of the number of bytes that it holds. An index is below that
 ; number.
 
 (def buffer
   (fn ()
-    (let ((new (vector 2)))
-      (vector-set! new 0 (bytes 16))
-      (vector-set! new 1 0)
+    (let ((new (array 2)))
+      (array-set! new 0 (bytes 16))
+      (array-set! new 1 0)
       new)))
-(def buffer-length (fn (buffer) (vector-get buffer 1)))
-(def buffer-get (fn (buffer i) (bytes-get (vector-get buffer 0) i)))
+(def buffer-length (fn (buffer) (array-get buffer 1)))
+(def buffer-get (fn (buffer i) (bytes-get (array-get buffer 0) i)))
 
 (def capacity-for
   (fn (capacity needed)
@@ -111,25 +111,25 @@
 ; Makes room for `count` bytes more.
 (def buffer-reserve!
   (fn (buffer count)
-    (let ((old (vector-get buffer 0))
+    (let ((old (array-get buffer 0))
           (needed (+ (buffer-length buffer) count)))
       (if (< (bytes-length old) needed)
           (let ((new (bytes (capacity-for (bytes-length old) needed))))
             (bytes-copy! old new 0 (buffer-length buffer))
-            (vector-set! buffer 0 new))))))
+            (array-set! buffer 0 new))))))
 
 (def buffer-push!
   (fn (buffer byte)
     (buffer-reserve! buffer 1)
-    (bytes-set! (vector-get buffer 0) (buffer-length buffer) byte)
-    (vector-set! buffer 1 (+ (buffer-length buffer) 1))))
+    (bytes-set! (array-get buffer 0) (buffer-length buffer) byte)
+    (array-set! buffer 1 (+ (buffer-length buffer) 1))))
 
 ; The first `count` bytes of `source`.
 (def buffer-add-prefix!
   (fn (buffer source count)
     (buffer-reserve! buffer count)
-    (bytes-copy! source (vector-get buffer 0) (buffer-length buffer) count)
-    (vector-set! buffer 1 (+ (buffer-length buffer) count))))
+    (bytes-copy! source (array-get buffer 0) (buffer-length buffer) count)
+    (array-set! buffer 1 (+ (buffer-length buffer) count))))
 (def buffer-add-bytes!
   (fn (buffer source) (buffer-add-prefix! buffer source (bytes-length source))))
 
@@ -137,68 +137,68 @@
 (def buffer->bytes
   (fn (buffer)
     (let ((copy (bytes (buffer-length buffer))))
-      (bytes-copy! (vector-get buffer 0) copy 0 (buffer-length buffer))
+      (bytes-copy! (array-get buffer 0) copy 0 (buffer-length buffer))
       copy)))
 
 ; What the buffer holds, as a string. All of it must be ASCII.
 (def buffer->string
-  (fn (buffer) (bytes->string (vector-get buffer 0) (buffer-length buffer))))
+  (fn (buffer) (bytes->string (array-get buffer 0) (buffer-length buffer))))
 
-; Tables from strings to values, by the contents of the string. A table is a vector of the number of
-; its keys, a vector of keys and a vector of values, the two of a size that is a power of two. A key
+; Tables from strings to values, by the contents of the string. A table is an array of the number of
+; its keys, an array of keys and an array of values, the two of a size that is a power of two. A key
 ; is at the slot that its hash names, or at the first free one after it. `nil` marks a free slot.
 ; A table cannot be gone through, so that nothing can come to depend on the order of its slots.
 
 (def table-of-size
   (fn (size)
-    (let ((new (vector 3)))
-      (vector-set! new 0 0)
-      (vector-set! new 1 (vector size))
-      (vector-set! new 2 (vector size))
+    (let ((new (array 3)))
+      (array-set! new 0 0)
+      (array-set! new 1 (array size))
+      (array-set! new 2 (array size))
       new)))
 (def table (fn () (table-of-size 8)))
 
 ; The slot of `key`, or the free slot where it would go.
 (def probe
   (fn (keys key slot)
-    (let ((found (vector-get keys slot)))
+    (let ((found (array-get keys slot)))
       (if (or (not found) (string=? found key))
           slot
-          (probe keys key (bit-and (+ slot 1) (- (vector-length keys) 1)))))))
+          (probe keys key (bit-and (+ slot 1) (- (array-length keys) 1)))))))
 (def table-slot
   (fn (table key)
-    (let ((keys (vector-get table 1)))
-      (probe keys key (bit-and (string-hash key) (- (vector-length keys) 1))))))
+    (let ((keys (array-get table 1)))
+      (probe keys key (bit-and (string-hash key) (- (array-length keys) 1))))))
 
 ; The value of the key, or `nil` if it has none.
 (def table-get
   (fn (table key)
-    (vector-get (vector-get table 2) (table-slot table key))))
+    (array-get (array-get table 2) (table-slot table key))))
 
 (def table-move!
   (fn (from to slot)
-    (if (< slot (vector-length (vector-get from 1)))
-        (let ((key (vector-get (vector-get from 1) slot)))
-          (if key (table-set! to key (vector-get (vector-get from 2) slot)))
+    (if (< slot (array-length (array-get from 1)))
+        (let ((key (array-get (array-get from 1) slot)))
+          (if key (table-set! to key (array-get (array-get from 2) slot)))
           (table-move! from to (+ slot 1))))))
 
 ; Doubles the number of slots.
 (def table-grow!
   (fn (table)
-    (let ((larger (table-of-size (* 2 (vector-length (vector-get table 1))))))
+    (let ((larger (table-of-size (* 2 (array-length (array-get table 1))))))
       (table-move! table larger 0)
-      (vector-set! table 1 (vector-get larger 1))
-      (vector-set! table 2 (vector-get larger 2)))))
+      (array-set! table 1 (array-get larger 1))
+      (array-set! table 2 (array-get larger 2)))))
 
 ; A table is never more than half full, which keeps the searches short.
 (def table-set!
   (fn (table key value)
     (let ((slot (table-slot table key)))
-      (vector-set! (vector-get table 2) slot value)
-      (cond ((not (vector-get (vector-get table 1) slot))
-             (vector-set! (vector-get table 1) slot key)
-             (vector-set! table 0 (+ (vector-get table 0) 1))
-             (if (< (vector-length (vector-get table 1)) (* 2 (vector-get table 0)))
+      (array-set! (array-get table 2) slot value)
+      (cond ((not (array-get (array-get table 1) slot))
+             (array-set! (array-get table 1) slot key)
+             (array-set! table 0 (+ (array-get table 0) 1))
+             (if (< (array-length (array-get table 1)) (* 2 (array-get table 0)))
                  (table-grow! table)))))))
 
 ; Output.
@@ -206,21 +206,21 @@
 (def print (fn (string) (write 1 (string->bytes string))))
 (def print-error (fn (string) (write 2 (string->bytes string))))
 
-; Vectors.
+; Arrays.
 
-(def vector-fill-from!
-  (fn (vector list i)
+(def array-fill-from!
+  (fn (array list i)
     (cond (list
-           (vector-set! vector i (first list))
-           (vector-fill-from! vector (rest list) (+ i 1)))
-          (t vector))))
-(def list->vector (fn (list) (vector-fill-from! (vector (length list)) list 0)))
+           (array-set! array i (first list))
+           (array-fill-from! array (rest list) (+ i 1)))
+          (t array))))
+(def list->array (fn (list) (array-fill-from! (array (length list)) list 0)))
 
 ; SHA-256, on 32-bit words held in fixnums. It allocates a few small objects for each call, and
 ; nothing for each block of 64 bytes.
 
 (def sha256-constants
-  (list->vector
+  (list->array
     '(0x428a2f98 0x71374491 0xb5c0fbcf 0xe9b5dba5 0x3956c25b 0x59f111f1 0x923f82a4 0xab1c5ed5
       0xd807aa98 0x12835b01 0x243185be 0x550c7dc3 0x72be5d74 0x80deb1fe 0x9bdc06a7 0xc19bf174
       0xe49b69c1 0xefbe4786 0x0fc19dc6 0x240ca1cc 0x2de92c6f 0x4a7484aa 0x5cb0a9dc 0x76f988da
@@ -254,37 +254,37 @@
     (bytes-set! bytes (+ at 2) (bit-and (shift-right word 8) 255))
     (bytes-set! bytes (+ at 3) (bit-and word 255))))
 
-; The schedule is a vector of 64 words: the 16 of the block, and 48 made from them.
+; The schedule is an array of 64 words: the 16 of the block, and 48 made from them.
 (def sha256-load!
   (fn (schedule source at i)
     (cond ((< i 16)
-           (vector-set! schedule i (big-endian-32 source (+ at (* i 4))))
+           (array-set! schedule i (big-endian-32 source (+ at (* i 4))))
            (sha256-load! schedule source at (+ i 1))))))
 
 (def sha256-extend!
   (fn (schedule i)
     (if (< i 64)
-        (let ((early (vector-get schedule (- i 15)))
-              (late (vector-get schedule (- i 2))))
-          (vector-set!
+        (let ((early (array-get schedule (- i 15)))
+              (late (array-get schedule (- i 2))))
+          (array-set!
             schedule
             i
-            (sum32 (sum32 (vector-get schedule (- i 16))
+            (sum32 (sum32 (array-get schedule (- i 16))
                           (xor3 (rotate32 early 7) (rotate32 early 18) (shift-right early 3)))
-                   (sum32 (vector-get schedule (- i 7))
+                   (sum32 (array-get schedule (- i 7))
                           (xor3 (rotate32 late 17) (rotate32 late 19) (shift-right late 10)))))
           (sha256-extend! schedule (+ i 1))))))
 
 (def sha256-add!
-  (fn (state i word) (vector-set! state i (sum32 (vector-get state i) word))))
+  (fn (state i word) (array-set! state i (sum32 (array-get state i) word))))
 
 (def sha256-rounds!
   (fn (state schedule i a b c d e f g h)
     (cond ((< i 64)
            (let ((one (sum32 (sum32 h (xor3 (rotate32 e 6) (rotate32 e 11) (rotate32 e 25)))
                              (sum32 (xor (bit-and e f) (bit-and (- 0xFFFFFFFF e) g))
-                                    (sum32 (vector-get sha256-constants i)
-                                           (vector-get schedule i)))))
+                                    (sum32 (array-get sha256-constants i)
+                                           (array-get schedule i)))))
                  (two (sum32 (xor3 (rotate32 a 2) (rotate32 a 13) (rotate32 a 22))
                              (xor3 (bit-and a b) (bit-and a c) (bit-and b c)))))
              (sha256-rounds! state schedule (+ i 1) (sum32 one two) a b c (sum32 d one) e f g)))
@@ -303,9 +303,9 @@
     (sha256-load! schedule source at 0)
     (sha256-extend! schedule 16)
     (sha256-rounds! state schedule 0
-                    (vector-get state 0) (vector-get state 1) (vector-get state 2)
-                    (vector-get state 3) (vector-get state 4) (vector-get state 5)
-                    (vector-get state 6) (vector-get state 7))))
+                    (array-get state 0) (array-get state 1) (array-get state 2)
+                    (array-get state 3) (array-get state 4) (array-get state 5)
+                    (array-get state 6) (array-get state 7))))
 
 (def sha256-blocks!
   (fn (state schedule source at count)
@@ -334,16 +334,16 @@
 (def sha256-digest-from!
   (fn (state digest i)
     (cond ((< i 8)
-           (set-big-endian-32! digest (* i 4) (vector-get state i))
+           (set-big-endian-32! digest (* i 4) (array-get state i))
            (sha256-digest-from! state digest (+ i 1)))
           (t digest))))
 
 ; The digest, a bytevector of 32 bytes, of the `count` bytes of the bytevector from `start` on.
 (def sha256
   (fn (source start count)
-    (let ((state (list->vector '(0x6a09e667 0xbb67ae85 0x3c6ef372 0xa54ff53a
-                                 0x510e527f 0x9b05688c 0x1f83d9ab 0x5be0cd19)))
-          (schedule (vector 64))
+    (let ((state (list->array '(0x6a09e667 0xbb67ae85 0x3c6ef372 0xa54ff53a
+                                0x510e527f 0x9b05688c 0x1f83d9ab 0x5be0cd19)))
+          (schedule (array 64))
           (blocks (quotient count 64)))
       (sha256-blocks! state schedule source start blocks)
       (sha256-finish! state schedule source (+ start (* blocks 64)) (bit-and count 63) count)

@@ -31,7 +31,7 @@
            (push-all! buffer (rest list))))))
 
 ; Whether a value has the shape and contents of a datum: a list, a symbol, an integer, a string or
-; nil. Lisp-0 cannot tell a string from a bytevector, a vector or a function, so where the datum is
+; nil. Lisp-0 cannot tell a string from a bytevector, an array or a function, so where the datum is
 ; a string, the value must be one.
 (def as-stated?
   (fn (value datum)

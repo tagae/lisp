@@ -72,9 +72,9 @@
 
 ; Labels and data.
 
-; A vector of `code` or `data`, and the offset there. Both are `nil` until the code that holds the
+; An array of `code` or `data`, and the offset there. Both are `nil` until the code that holds the
 ; label is assembled, which places it once and for all.
-(def label (fn () (vector 2)))
+(def label (fn () (array 2)))
 
 (def data (fn (label alignment bytes) (list 'data label alignment bytes)))
 
@@ -106,9 +106,9 @@
 
 (def place!
   (fn (label section offset)
-    (if (vector-get label 0) (panic "a label is placed twice"))
-    (vector-set! label 0 section)
-    (vector-set! label 1 offset)))
+    (if (array-get label 0) (panic "a label is placed twice"))
+    (array-set! label 0 section)
+    (array-set! label 1 offset)))
 
 (def lay-out-data!
   (fn (label alignment content data)
@@ -163,8 +163,8 @@
 
 (def label-address
   (fn (label code-address data-address)
-    (cond ((identical? (vector-get label 0) 'code) (+ code-address (vector-get label 1)))
-          ((identical? (vector-get label 0) 'data) (+ data-address (vector-get label 1)))
+    (cond ((identical? (array-get label 0) 'code) (+ code-address (array-get label 1)))
+          ((identical? (array-get label 0) 'data) (+ data-address (array-get label 1)))
           (t (panic "a label is not placed")))))
 
 ; Each reference is its offset, its kind, its label and its word. What to add to the word is the

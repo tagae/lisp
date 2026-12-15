@@ -246,5 +246,5 @@
 
 (def begin-program!
   (fn (target forms)
-    (vector-set! target-system 0 target)
+    (array-set! target-system 0 target)
     (define-slots! forms)))

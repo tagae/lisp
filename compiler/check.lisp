@@ -15,7 +15,7 @@
     (bit-and 2) (bit-or 2) (shift-left 2) (shift-right 2)
     (string-length 1) (string-byte 2) (bytes->string 2)
     (bytes 1) (bytes-length 1) (bytes-get 2) (bytes-set! 3)
-    (vector 1) (vector-length 1) (vector-get 2) (vector-set! 3)
+    (array 1) (array-length 1) (array-get 2) (array-set! 3)
     (symbol-name 1)))
 
 ; The primitives that the runtime defines as functions. It defines each once, like any global, so

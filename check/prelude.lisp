@@ -38,9 +38,9 @@
 (expect "member?-not" (and (not (member? 'd '(a b c))) (not (member? 'a nil))))
 
 ; `map` applies its function from the first element on.
-(def seen (vector 1))
-(map (fn (x) (vector-set! seen 0 (pair x (vector-get seen 0)))) '(a b c))
-(is-list "map-order" (vector-get seen 0) '(c b a))
+(def seen (array 1))
+(map (fn (x) (array-set! seen 0 (pair x (array-get seen 0)))) '(a b c))
+(is-list "map-order" (array-get seen 0) '(c b a))
 
 ; Lists far longer than the stack is deep.
 (def count-down (fn (n list) (if (< 0 n) (count-down (- n 1) (pair n list)) list)))
@@ -141,13 +141,13 @@
 (is "table-many-missing" (table-get big "5000") nil)
 ; Setting a key again does not count it again.
 (fill-table big 0 5000)
-(is "table-count" (vector-get big 0) 5000)
+(is "table-count" (array-get big 0) 5000)
 
-; Vectors.
-(def three (list->vector '(a b c)))
-(expect "list->vector"
-        (and (identical? (vector-length three) 3) (identical? (vector-get three 2) 'c)))
-(is "list->vector-empty" (vector-length (list->vector nil)) 0)
+; Arrays.
+(def three (list->array '(a b c)))
+(expect "list->array"
+        (and (identical? (array-length three) 3) (identical? (array-get three 2) 'c)))
+(is "list->array-empty" (array-length (list->array nil)) 0)
 
 ; SHA-256, against digests made by another implementation.
 (def hex-digit (fn (n) (string-byte "0123456789abcdef" n)))

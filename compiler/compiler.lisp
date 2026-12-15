@@ -13,8 +13,8 @@
 ; and `link` uses `reference-bits`.
 
 ; The system to compile for, which the code of an architecture may differ on.
-(def target-system (vector 1)) ; A cell: `macos` or `linux`.
-(def macos? (fn () (identical? (vector-get target-system 0) 'macos)))
+(def target-system (array 1)) ; A cell: `macos` or `linux`.
+(def macos? (fn () (identical? (array-get target-system 0) 'macos)))
 (def per-system (fn (macos linux) (if (macos?) macos linux)))
 
 (def parameter-names '(a b c))

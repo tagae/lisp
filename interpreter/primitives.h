@@ -1,6 +1,6 @@
 /*
  * The primitives of Lisp-0 that work on values: all but those that deal with the system (see
- * system.h). Each takes a fixed number of operands, where `b` is a bytevector, `v` a vector, `s` a
+ * system.h). Each takes a fixed number of operands, where `b` is a bytevector, `v` an array, `s` a
  * string, `i` an index, `n` a fixnum and `x` any value:
  *
  *   (pair x x) (first x) (rest x) (pair? x)
@@ -9,12 +9,12 @@
  *   (bit-and n n) (bit-or n n) (shift-left n n) (shift-right n n)
  *   (string-length s) (string-byte s i) (bytes->string b n)
  *   (bytes n) (bytes-length b) (bytes-get b i) (bytes-set! b i n)
- *   (vector n) (vector-length v) (vector-get v i) (vector-set! v i x)
+ *   (array n) (array-length v) (array-get v i) (array-set! v i x)
  *   (symbol s) (symbol-name symbol)
  *
  * A predicate gives `t` or `nil`. `first` and `rest` of `nil` are `nil`. `(bytes n)` is a new
- * bytevector of n zero bytes, `(vector n)` a new vector of n elements, each `nil`.
- * `(bytes->string b n)` is the string of the first n bytes of b. `bytes-set!` and `vector-set!`
+ * bytevector of n zero bytes, `(array n)` a new array of n elements, each `nil`.
+ * `(bytes->string b n)` is the string of the first n bytes of b. `bytes-set!` and `array-set!`
  * give `nil`.
  *
  * Arithmetic is on 61-bit signed integers and wraps. Division truncates toward zero.

@@ -30,27 +30,27 @@
        (+ (+ (string-length signature-identifier) 1)
           (* 32 (quotient (+ limit (- signature-page 1)) signature-page))))))
 
-; Where everything is, as a vector of the offset of the code in the file, its length, the length of
+; Where everything is, as an array of the offset of the code in the file, its length, the length of
 ; __TEXT, the length of the data, the length of __DATA, the offset of __LINKEDIT and the length of
 ; the signature.
 (def mach-o-layout
   (fn (code-offset code-length data-length)
     (let ((text (align-up (+ code-offset code-length) mach-o-page))
           (data (align-up (if (< 0 data-length) data-length 1) mach-o-page)))
-      (list->vector (list code-offset
-                          code-length
-                          text
-                          data-length
-                          data
-                          (+ text data)
-                          (signature-length (+ text data)))))))
-(def code-offset-of (fn (layout) (vector-get layout 0)))
-(def code-length-of (fn (layout) (vector-get layout 1)))
-(def text-length-of (fn (layout) (vector-get layout 2)))
-(def data-length-of (fn (layout) (vector-get layout 3)))
-(def data-segment-of (fn (layout) (vector-get layout 4)))
-(def linkedit-of (fn (layout) (vector-get layout 5)))
-(def signature-length-of (fn (layout) (vector-get layout 6)))
+      (list->array (list code-offset
+                         code-length
+                         text
+                         data-length
+                         data
+                         (+ text data)
+                         (signature-length (+ text data)))))))
+(def code-offset-of (fn (layout) (array-get layout 0)))
+(def code-length-of (fn (layout) (array-get layout 1)))
+(def text-length-of (fn (layout) (array-get layout 2)))
+(def data-length-of (fn (layout) (array-get layout 3)))
+(def data-segment-of (fn (layout) (array-get layout 4)))
+(def linkedit-of (fn (layout) (array-get layout 5)))
+(def signature-length-of (fn (layout) (array-get layout 6)))
 
 ; Load commands. Each starts with its kind and its length.
 

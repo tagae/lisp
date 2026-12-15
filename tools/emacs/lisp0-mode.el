@@ -41,7 +41,7 @@
     "bit-and" "bit-or" "shift-left" "shift-right"
     "string-length" "string-byte" "bytes->string"
     "bytes" "bytes-length" "bytes-get" "bytes-set!"
-    "vector" "vector-length" "vector-get" "vector-set!"
+    "array" "array-length" "array-get" "array-set!"
     "symbol" "symbol-name"
     "read-file" "write-file" "write" "arguments" "exit")
   "The primitives of Lisp-0, which the interpreter and compiled code both have.")

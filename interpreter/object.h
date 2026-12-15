@@ -9,7 +9,7 @@
  *   3  any other object: the rest of the word is the offset of its header
  *
  * The header is one word: the type in the low 8 bits, the length in the 56 above. A string or a
- * bytevector is its header and its bytes, padded with zeros to 8 bytes. A vector is its header and
+ * bytevector is its header and its bytes, padded with zeros to 8 bytes. An array is its header and
  * its elements. The length counts the bytes of the former and the elements of the latter.
  *
  * What functions and symbols hold is the interpreter's own, which no program can observe.
@@ -36,7 +36,7 @@ enum tag { TAG_FIXNUM = 0, TAG_PAIR = 1, TAG_NIL = 2, TAG_OBJECT = 3 };
 /* What a global variable without a definition holds. No program can get hold of it. */
 #define UNBOUND ((value)4)
 
-enum type { TYPE_SYMBOL = 1, TYPE_STRING = 2, TYPE_BYTES = 3, TYPE_VECTOR = 4, TYPE_FUNCTION = 5 };
+enum type { TYPE_SYMBOL = 1, TYPE_STRING = 2, TYPE_BYTES = 3, TYPE_ARRAY = 4, TYPE_FUNCTION = 5 };
 
 /* The fixnum of a number given in two's complement. Bits beyond the 61 of a fixnum are dropped. */
 value make_fixnum(uint64_t number);
@@ -63,13 +63,13 @@ value make_object(enum type type, uint64_t length, uint64_t words);
  */
 value make_byte_object(enum type type, uint64_t length);
 
-/* A vector of `length` elements, each `nil`. */
-value make_vector(uint64_t length);
+/* An array of `length` elements, each `nil`. */
+value make_array(uint64_t length);
 
 /* The length in the header. */
 uint64_t object_length(value object);
 
-/* The words after the header: the elements of a vector. */
+/* The words after the header: the elements of an array. */
 value *object_words(value object);
 
 /* The bytes of a string or a bytevector. */

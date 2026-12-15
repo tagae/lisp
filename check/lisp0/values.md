@@ -1,8 +1,8 @@
 Values
 ======
 
-Lisp-0 has pairs, symbols, fixnums, strings, bytevectors, vectors, functions and `nil`, and these
-are the primitives that make them and take them apart.
+Lisp-0 has pairs, symbols, fixnums, strings, bytevectors, arrays, functions and `nil`, and these are
+the primitives that make them and take them apart.
 
 `identical?` is the only equality. An object on the heap is identical to itself alone, so two with
 the same contents are two. Symbols are interned, and a fixnum and `nil` are identical to their
@@ -162,18 +162,18 @@ the string does not follow what `b` becomes, and a string can hold a zero byte.
 ```
 
 
-Vectors
+Arrays
 -------
 
-`(vector n)` is a new vector of `n` elements, all `nil`. `vector-set!` is `nil`.
+`(array n)` is a new array of `n` elements, all `nil`. `array-set!` is `nil`.
 
 ```lisp
-(def v (vector 3))
-(vector-length v)               ; => 3
-(vector-get v 2)                ; => nil
-(vector-set! v 2 v)             ; => nil
-(identical? (vector-get v 2) v) ; => t
-(vector-length (vector 0))      ; => 0
+(def v (array 3))
+(array-length v)                ; => 3
+(array-get v 2)                 ; => nil
+(array-set! v 2 v)              ; => nil
+(identical? (array-get v 2) v)  ; => t
+(array-length (array 0))        ; => 0
 ```
 
 

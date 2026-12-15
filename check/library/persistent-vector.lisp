@@ -52,13 +52,13 @@
 ; The sizes where the tail fills, and where the trie gets a level.
 (def edge-sizes '(31 32 33 64 65 1023 1024 1025 1055 1056 1057 1088 1089 1090))
 
-; The versions that the walks passed through, each with its model, in a vector of one element. They
+; The versions that the walks passed through, each with its model, in an array of one element. They
 ; must not change as the walks go on.
-(def snapshots (vector 1))
+(def snapshots (array 1))
 
 (def remember!
   (fn (v model)
-    (vector-set! snapshots 0 (pair (pair v model) (vector-get snapshots 0)))))
+    (array-set! snapshots 0 (pair (pair v model) (array-get snapshots 0)))))
 
 (def check-snapshots
   (fn (versions)
@@ -115,7 +115,7 @@
           (pop-all (first around) (rest around)))))))
 
 (run-walks)
-(check-snapshots (vector-get snapshots 0))
+(check-snapshots (array-get snapshots 0))
 
 ; Large vectors, by the value i * 7 + 1 at the index i, for the transitions of the shift.
 
@@ -159,10 +159,10 @@
 (expect "assoc: the old one" 0 (identical? (pv-nth v33100 5) (element-at 5)))
 (expect "assoc: root child shared"
         0
-        (identical? (vector-get (pv-root v33100) 1) (vector-get (pv-root assoced) 1)))
+        (identical? (array-get (pv-root v33100) 1) (array-get (pv-root assoced) 1)))
 (expect "assoc: root child copied"
         0
-        (not (identical? (vector-get (pv-root v33100) 0) (vector-get (pv-root assoced) 0))))
+        (not (identical? (array-get (pv-root v33100) 0) (array-get (pv-root assoced) 0))))
 (expect "assoc: tail shared" 0 (identical? (pv-tail v33100) (pv-tail assoced)))
 (def assoced-tail (pv-assoc v33100 33099 'last))
 (expect "assoc in the tail: root shared" 0 (identical? (pv-root v33100) (pv-root assoced-tail)))

@@ -131,12 +131,12 @@
           (store-8 10 9 5)
           (put-nil 0))))
 
-(def emit-vector-get
+(def emit-array-get
   (fn ()
     (list (check-index 4)
           (add 9 0 1)
           (load 0 9 5))))
-(def emit-vector-set
+(def emit-array-set
   (fn ()
     (list (check-index 4)
           (add 9 0 1)
@@ -173,7 +173,7 @@
           (add-immediate 0 0 3))))
 
 ; The tagged length is 8 times the number of elements, which is their size.
-(def emit-vector
+(def emit-array
   (fn ()
     (let ((again (label))
           (done (label)))
@@ -323,10 +323,10 @@
           ((identical? name 'bytes-length) (emit-length 3))
           ((identical? name 'bytes-get) (emit-byte-get 3))
           ((identical? name 'bytes-set!) (emit-bytes-set))
-          ((identical? name 'vector) (emit-vector))
-          ((identical? name 'vector-length) (emit-length 4))
-          ((identical? name 'vector-get) (emit-vector-get))
-          ((identical? name 'vector-set!) (emit-vector-set))
+          ((identical? name 'array) (emit-array))
+          ((identical? name 'array-length) (emit-length 4))
+          ((identical? name 'array-get) (emit-array-get))
+          ((identical? name 'array-set!) (emit-array-set))
           ((identical? name 'symbol-name) (emit-symbol-name))
           ((identical? name 'make-symbol) (emit-make-symbol))
           ((identical? name 'address-of) (emit-address-of))
