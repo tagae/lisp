@@ -77,10 +77,11 @@ To design
 Each of these is to be designed in a session of its own, and written down here before anything of it
 is built.
 
-**Checks that read as a specification.** The special forms are stated in a specification,
-`check/lisp0/forms.md`: a Markdown document whose examples `make test` runs on the interpreter and
-on the compiler (see `check/examples`). The other checks are still code. Open: whether every check
-moves into such specifications, or the checks go back to being code alone.
+**Checks that read as a specification.** The special forms and the primitives on values are stated
+in specifications, `check/lisp0/forms.md` and `check/lisp0/values.md`: Markdown documents whose
+examples `make test` runs on the interpreter and on the compiler (see `check/examples`). The other
+checks are still code. Open: whether every check moves into such specifications, or the checks go
+back to being code alone.
 
 **No ambient authority.** The language, Lisp-0 included, is to be secure in the sense of
 [E](https://en.wikipedia.org/wiki/E_(programming_language)) and of Caja, which brought its model to
