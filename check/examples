@@ -11,7 +11,7 @@
 #
 # - `=>` gives the value of the example's last form as a datum: a list, a symbol, an integer, a
 #   string or nil. The value must have its shape and contents, as `expect-value` compares them (see
-#   library.lisp).
+#   support.lisp).
 # - `writes` gives what the example writes to stdout, as a string.
 # - `error:` gives the error that ends it, with the status of that message. `(compiler only)` marks
 #   one that the interpreter does not check: a program that makes it is undefined there.
@@ -31,7 +31,7 @@
 # - For each example that ends in an error, LINE.lisp and LINE.stdout, and a line in `errors`: LINE,
 #   `both` or `compiler`, and the message.
 #
-# The programs are to be run after the prelude and library.lisp.
+# The programs are to be run after the prelude and support.lisp.
 #
 # Usage: check/examples SPECIFICATION DIRECTORY
 

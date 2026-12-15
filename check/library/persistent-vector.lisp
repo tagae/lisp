@@ -1,5 +1,5 @@
-; Checks library/persistent-vector.lisp against lists. It is loaded after the prelude, the library
-; of the checks (check/library.lisp) and that file. A check that fails writes its label and the
+; Checks library/persistent-vector.lisp against lists. It is loaded after the prelude, the helpers
+; of the checks (check/support.lisp) and that file. A check that fails writes its label and the
 ; step that it failed at, and the program ends with `done`.
 
 (def expect

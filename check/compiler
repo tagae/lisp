@@ -138,14 +138,14 @@ expect_program() {
 }
 
 for source in check/lisp0/*.lisp; do
-    expect_program "$root/check/library.lisp" "$root/$source"
+    expect_program "$root/check/support.lisp" "$root/$source"
 done
-expect_program "$root/check/library.lisp" "$root/check/prelude.lisp"
-expect_program "$root/check/library.lisp" "$root/library/persistent-vector.lisp" \
+expect_program "$root/check/support.lisp" "$root/check/prelude.lisp"
+expect_program "$root/check/support.lisp" "$root/library/persistent-vector.lisp" \
     "$root/check/library/persistent-vector.lisp"
 for directory in compiler/*/; do
     arch=$(basename "$directory")
-    expect_program "$root/check/library.lisp" "$root/compiler/assembler.lisp" \
+    expect_program "$root/check/support.lisp" "$root/compiler/assembler.lisp" \
         "$root/compiler/$arch/instructions.lisp" "$root/check/assembler.lisp" \
         "$root/check/$arch/instructions.lisp"
 done
@@ -164,12 +164,12 @@ expect_failure() {
 }
 
 # expect_specification SPECIFICATION: its examples, as check/examples takes them out, after the
-# library.
+# support file.
 expect_specification() {
     examples=$work/$1
     check/examples "$1" "$examples"
     begin "the examples of $1"
-    if build "$root/check/library.lisp" "$examples/program.lisp"; then
+    if build "$root/check/support.lisp" "$examples/program.lisp"; then
         chmod +x "$work/program"
         status=0
         limited "$work/program" >"$work/stdout" 2>"$work/stderr" || status=$?
@@ -184,7 +184,7 @@ $(diff "$examples/program.stdout" "$work/stdout")"
     while read -r line _ message; do
         begin "error $message: $1:$line"
         status=0
-        build "$root/check/library.lisp" "$examples/$line.lisp" || status=$?
+        build "$root/check/support.lisp" "$examples/$line.lisp" || status=$?
         if [ $status -eq 0 ]; then
             chmod +x "$work/program"
             limited "$work/program" >"$work/stdout" 2>"$work/stderr" || status=$?
@@ -226,7 +226,7 @@ source_file echo '
     (def echo (fn (all)
       (cond (all (print (string-append (first all) "\n")) (echo (rest all))))))
     (echo (arguments))'
-build "$root/check/library.lisp" "$work/echo.lisp"
+build "$root/check/support.lisp" "$work/echo.lisp"
 chmod +x "$work/program"
 run 0 '' ''
 run 0 '' '' --

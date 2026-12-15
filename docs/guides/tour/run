@@ -1,7 +1,7 @@
 #!/bin/sh
 
 # Compiles a Lisp-0 program and runs it, building the compiler first if it is out of date. Besides
-# the prelude, the program can use what check/library.lisp defines, such as `integer->string`.
+# the prelude, the program can use what check/support.lisp defines, such as `integer->string`.
 #
 # Usage: ./run PROGRAM.lisp
 
@@ -22,6 +22,6 @@ Darwin) system=macos ;;
 esac
 
 make -s -C "$root" compiler
-"$root/compiler/build" -c "$root/build/lc" $system "$work/program" "$root/check/library.lisp" "$1"
+"$root/compiler/build" -c "$root/build/lc" $system "$work/program" "$root/check/support.lisp" "$1"
 chmod +x "$work/program"
 "$work/program"

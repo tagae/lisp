@@ -1,4 +1,4 @@
-; Checks the prelude (compiler/prelude.lisp) and the library of the checks (check/library.lisp),
+; Checks the prelude (compiler/prelude.lisp) and the helpers of the checks (check/support.lisp),
 ; which are loaded before this file. A check that fails writes its name, and the program ends with
 ; `done`.
 
