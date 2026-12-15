@@ -3,8 +3,8 @@
 # Checks every build of the interpreter that it is given, one per C compiler, as a whole: the
 # examples of the specifications in check/lisp0 (see check/examples), the programs there, and those
 # that check parts of the compiler, check/prelude.lisp and the assembler, with the instructions of
-# each architecture, each of which must write what its .stdout file holds and exit with status 0,
-# then the errors of check/errors.table and the command line.
+# each architecture, and the library in library, each of which must write what its .stdout file
+# holds and exit with status 0, then the errors of check/errors.table and the command line.
 #
 # Usage, from the repository root: check/interpreter build/<compiler>/interpreter... (`make test`)
 
@@ -85,6 +85,8 @@ check_programs() {
         expect_program compiler/prelude.lisp check/library.lisp "$source"
     done
     expect_program compiler/prelude.lisp check/library.lisp check/prelude.lisp
+    expect_program compiler/prelude.lisp check/library.lisp library/persistent-vector.lisp \
+        check/library/persistent-vector.lisp
     for directory in compiler/*/; do
         arch=$(basename "$directory")
         expect_program compiler/prelude.lisp check/library.lisp compiler/assembler.lisp \

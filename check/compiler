@@ -141,6 +141,8 @@ for source in check/lisp0/*.lisp; do
     expect_program "$root/check/library.lisp" "$root/$source"
 done
 expect_program "$root/check/library.lisp" "$root/check/prelude.lisp"
+expect_program "$root/check/library.lisp" "$root/library/persistent-vector.lisp" \
+    "$root/check/library/persistent-vector.lisp"
 for directory in compiler/*/; do
     arch=$(basename "$directory")
     expect_program "$root/check/library.lisp" "$root/compiler/assembler.lisp" \
