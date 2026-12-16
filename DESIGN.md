@@ -154,8 +154,7 @@ for what must be changed in place: a node of a vector or of a map is an array, a
 a file or a socket is read into. No Lisp-0 program can make one of the new types, so `first`, `+`
 and the rest can take them without changing what a Lisp-0 program means.
 
-* A collection needs a type of its own, which the prototype in `library/persistent-vector.lisp` goes
-  without: the middle language is to have a way to define one.
+* A collection needs a type of its own: the middle language is to have a way to define one.
 * A macro gets `[a b]` as data, and it must get the same in the middle language as in the full one,
   since the second compiler compiles itself. The middle language therefore has the vectors already.
 * Maps and sets need equality and a hash by contents.
