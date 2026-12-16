@@ -22,6 +22,9 @@ trap 'rm -rf "${work:?}"' EXIT
 
 unset INTERPRETER_CHECK_OVERFLOW INTERPRETER_REPORT_HEAP
 
+# A `main` that does nothing.
+idle='(def main (fn arguments nil))'
+
 failed=
 
 # expect STATUS STDOUT STDERR ARGUMENT...: runs the interpreter with the arguments.
@@ -96,10 +99,12 @@ check_programs() {
 
 check_errors() {
     while read -r status source; do
-        expect_error "$status" "$(message_of "$status")" "$source"
+        expect_error "$status" "$(message_of "$status")" "$(program_of "$source")"
     done <check/errors.table
+    # No name refers to the kernel.
+    expect_error 30 'unbound variable' kernel
     # `write` fails when stdout is closed.
-    program closed '(write 1 (bytes 1))'
+    program closed "$(program_of '(write kernel 1 (bytes 1))')"
     status=0
     "$interpreter" "$work/closed.lisp" >&- 2>"$work/stderr" || status=$?
     if [ $status -ne 41 ] || [ "$(cat "$work/stderr")" != 'error: write failed' ]; then
@@ -115,17 +120,19 @@ check_command_line() {
     expect 39 '' 'error: cannot read file' "$work/missing.lisp"
 
     program empty ''
-    expect 0 '' '' "$work/empty.lisp"
+    expect 30 '' 'error: unbound variable' "$work/empty.lisp"
+    program idle "$idle"
+    expect 0 '' '' "$work/idle.lisp"
 
-    program exit '(exit 7) (exit 8)'
+    program exit "$(program_of '(exit kernel 7) (exit kernel 8)')"
     expect 7 '' '' "$work/exit.lisp"
 
-    program streams '
-        (def b (bytes 1))
-        (bytes-set! b 0 111)
-        (write 1 b)
-        (bytes-set! b 0 101)
-        (write 2 b)'
+    program streams "$(program_of '
+        (let [b (bytes 1)]
+          (bytes-set! b 0 111)
+          (write kernel 1 b)
+          (bytes-set! b 0 101)
+          (write kernel 2 b))')"
     expect 0 o e "$work/streams.lisp"
 
     # Writes each argument and a line feed after it.
@@ -135,11 +142,10 @@ check_command_line() {
                  (bytes-set! b i (string-byte s i))
                  (copy s b (+ i 1)))
                 (t (bytes-set! b i 10) b))))
-        (def echo (fn [all]
+        (def main (fn [kernel all]
           (cond (all
-                 (write 1 (copy (first all) (bytes (+ (string-length (first all)) 1)) 0))
-                 (echo (rest all))))))
-        (echo (arguments))'
+                 (write kernel 1 (copy (first all) (bytes (+ (string-length (first all)) 1)) 0))
+                 (main kernel (rest all))))))'
     expect 0 '' '' "$work/echo.lisp"
     expect 0 '' '' "$work/echo.lisp" --
     expect 0 'a
@@ -149,16 +155,21 @@ b c
 d' '' "$work/echo.lisp" -- a 'b c' '' -- d
     expect 10 '' 'error: non-ASCII byte' "$work/echo.lisp" -- "$(printf '\303\251')"
 
+    # A byte above 127 is an error even where the program leaves the arguments alone.
+    expect 10 '' 'error: non-ASCII byte' "$work/idle.lisp" -- "$(printf '\303\251')"
+
     # The files are evaluated in order, with the same globals.
     program define '(def x 5)'
-    program use '(exit x)'
+    program use "(def y x) $(program_of '(exit kernel y)')"
     expect 5 '' '' "$work/define.lisp" "$work/use.lisp"
     expect 30 '' 'error: unbound variable' "$work/use.lisp" "$work/define.lisp"
 
     # Nothing runs unless every file can be read.
+    program fails '(first 1)'
     program unbalanced '('
-    expect 16 '' 'error: unbalanced form' "$work/exit.lisp" "$work/unbalanced.lisp"
-    expect 39 '' 'error: cannot read file' "$work/exit.lisp" "$work/missing.lisp"
+    expect 33 '' 'error: wrong type' "$work/fails.lisp"
+    expect 16 '' 'error: unbalanced form' "$work/fails.lisp" "$work/unbalanced.lisp"
+    expect 39 '' 'error: cannot read file' "$work/fails.lisp" "$work/missing.lisp"
 }
 
 check_overflow_mode() {
@@ -168,7 +179,7 @@ check_overflow_mode() {
         '(* -1152921504606846976 -1)' '(* 2147483648 2147483648)' \
         '(quotient -1152921504606846976 -1)' '(shift-left 1 60)' '(shift-left 1 63)' \
         '(shift-left -3 60)'; do
-        program overflow "$source"
+        program overflow "$source $idle"
         # It wraps, unless the check is on.
         expect 0 '' '' "$work/overflow.lisp"
         INTERPRETER_CHECK_OVERFLOW=1
@@ -181,13 +192,15 @@ check_overflow_mode() {
     program wraps '
         (def largest 1152921504606846975)
         (def smallest -1152921504606846976)
-        (def expect (fn [n holds] (if holds nil (exit n))))
-        (expect 1 (identical? (+ largest 1) smallest))
-        (expect 2 (identical? (- smallest 1) largest))
-        (expect 3 (identical? (* largest 2) -2))
-        (expect 4 (identical? (quotient smallest -1) smallest))
-        (expect 5 (identical? (shift-left 1 60) smallest))
-        (expect 6 (identical? (shift-left 1 61) 0))'
+        (def main (fn [kernel arguments]
+          (cond ((and (identical? (+ largest 1) smallest)
+                      (identical? (- smallest 1) largest)
+                      (identical? (* largest 2) -2)
+                      (identical? (quotient smallest -1) smallest)
+                      (identical? (shift-left 1 60) smallest)
+                      (identical? (shift-left 1 61) 0))
+                 nil)
+                (t (exit kernel 1)))))'
     expect 0 '' '' "$work/wraps.lisp"
 }
 
@@ -196,8 +209,8 @@ check_overflow_mode() {
 check_heap_report() {
     INTERPRETER_REPORT_HEAP=1
     export INTERPRETER_REPORT_HEAP
-    for ending in '0 nil' '3 (exit 3)' '31 (1)'; do
-        program heap "${ending#* }"
+    for ending in "0 $idle" '3 (exit kernel 3)' '31 (1)'; do
+        program heap "$(program_of "${ending#* }")"
         status=0
         "$interpreter" "$work/heap.lisp" 2>"$work/stderr" || status=$?
         if [ $status -ne "${ending%% *}" ] ||
@@ -206,12 +219,12 @@ check_heap_report() {
             failed=yes
         fi
     done
-    for n in 10 1000000; do
-        program heap "(def loop (fn [n] (if (< 0 n) (loop (- n 1))))) (loop $n)"
+    for n in 0000010 1000000; do
+        program heap "(def loop (fn [n] (if (< 0 n) (loop (- n 1))))) (loop $n) $idle"
         "$interpreter" "$work/heap.lisp" 2>"$work/heap-$n"
     done
-    if [ "$(cat "$work/heap-10")" != "$(cat "$work/heap-1000000")" ]; then
-        echo "$interpreter: a loop grew the heap: $(cat "$work/heap-10" "$work/heap-1000000")"
+    if [ "$(cat "$work/heap-0000010")" != "$(cat "$work/heap-1000000")" ]; then
+        echo "$interpreter: a loop grew the heap: $(cat "$work/heap-0000010" "$work/heap-1000000")"
         failed=yes
     fi
     unset INTERPRETER_REPORT_HEAP

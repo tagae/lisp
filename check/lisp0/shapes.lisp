@@ -2,7 +2,7 @@
 ; tail calls between functions of different sizes, and names that shadow primitives. The prelude is
 ; loaded before it. A check that fails writes its name, and the program ends with `done`.
 
-(def expect (fn [name holds] (if holds nil (print (string-append name "\n")))))
+(def expect (fn [name holds] (if holds nil (note (string-append name "\n")))))
 (def is (fn [name x y] (expect name (identical? x y))))
 
 ; More bindings than a short offset reaches, and a `let` among the operands of another call.
@@ -109,4 +109,4 @@
 (is "large-constant" (+ 1152921504606846975 -1152921504606846976) -1)
 (is "halfword-constants" (+ 0x123456789ABCDE -0x123456789ABCDD) 1)
 
-(print "done\n")
+(def main (fn [kernel arguments] (report kernel)))

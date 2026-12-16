@@ -9,7 +9,7 @@
 ;
 ; The code that it generates is the architecture's, in the directory of its name, which the build
 ; chose (see build). Of that directory this file uses `begin-program!`, `generate-top-level`,
-; `emit-start-up`, `emit-exit` and `emit-routines`; the writers of executables use `elf-machine`,
+; `emit-start-up`, `emit-main` and `emit-routines`; the writers of executables use `elf-machine`,
 ; and `link` uses `reference-bits`.
 
 ; The system to compile for, which the code of an architecture may differ on.
@@ -17,7 +17,7 @@
 (def macos? (fn [] (identical? (array-get target-system 0) 'macos)))
 (def per-system (fn [macos linux] (if (macos?) macos linux)))
 
-(def parameter-names '(a b c))
+(def parameter-names '(a b c d e f g h))
 
 (def take
   (fn [list count]
@@ -38,33 +38,46 @@
       (begin-program! target program)
       (let [assembly (assemble (list (emit-start-up)
                                      (map generate-top-level program)
-                                     (emit-exit)
+                                     (emit-main)
                                      (emit-routines)))]
         (if (macos?) (mach-o-executable assembly) (elf-executable assembly))))))
 
+; What reports an error in the program being compiled: a function of its status and its message,
+; which writes the line and exits with the status that running the program would give.
+(def error-reporter
+  (fn [kernel]
+    (fn [status message]
+      (print-error kernel "error: ")
+      (print-error kernel message)
+      (print-error kernel "\n")
+      (exit kernel status))))
+
 (def read-files
-  (fn [paths forms]
+  (fn [kernel paths fail forms]
     (if paths
-        (read-files (rest paths) (append forms (read-source (read-file (first paths)))))
+        (read-files kernel
+                    (rest paths)
+                    fail
+                    (append forms (read-source (read-file kernel (first paths)) fail)))
         forms)))
 
 (def usage
-  (fn []
-    (print-error "usage: -- macos|linux output file...\n")
-    (exit 2)))
+  (fn [kernel]
+    (print-error kernel "usage: -- macos|linux output file...\n")
+    (exit kernel 2)))
 
 (def target-named
-  (fn [name]
+  (fn [kernel name]
     (cond ((string=? name "macos") 'macos)
           ((string=? name "linux") 'linux)
-          (t (usage)))))
+          (t (usage kernel)))))
 
-(def compile-command
-  (fn [words]
-    (if (< (length words) 3) (usage))
-    (let [target (target-named (first words))
-          forms (read-files (rest (rest words)) nil)]
-      (check-program forms)
-      (write-file (second words) (compile-program target forms)))))
-
-(compile-command (arguments))
+(def main
+  (fn [kernel arguments]
+    (if (< (length arguments) 3) (usage kernel))
+    (let [target (target-named kernel (first arguments))
+          fail (error-reporter kernel)
+          forms (read-files kernel (rest (rest arguments)) fail nil)
+          error (check-program forms)]
+      (if error (fail (first error) (second error)))
+      (write-file kernel (second arguments) (compile-program target forms)))))

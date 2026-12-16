@@ -19,13 +19,9 @@
 ;
 ; No full 64-bit word is ever formed as one fixnum.
 
-; A fault of the compiler, not of the program that it compiles.
-(def panic
-  (fn [message]
-    (print-error "internal error: ")
-    (print-error message)
-    (print-error "\n")
-    (exit 70)))
+; A fault of the compiler, not of the program that it compiles. What finds one has no kernel to
+; report it with, so it stops as any wrong call does: `first` of a string is `wrong type`.
+(def panic (fn [message] (first message)))
 
 ; Bytes as values. A binary is `nil`, which is nothing, a byte, a bytevector, or a list of
 ; binaries, which follow each other.

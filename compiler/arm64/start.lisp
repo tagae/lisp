@@ -8,12 +8,15 @@
 ; at a time as allocation reaches them. Nothing is freed.
 
 ; Words of the data.
-(def argument-count-slot (label))
-(def argument-vector-slot (label))
 (def guard-slot (label))    ; The start of the memory below the stack.
 (def heap-end-slot (label))
 (def action-slot (label))   ; What `sigaction` is given: four words.
 (def fault-handler (label))
+
+; The kernel: a static object of type 6 and two words, the number of arguments that the system gave
+; the process and the address of their vector. Only the code at the end of start-up has it, to give
+; it to `main`.
+(def kernel-object (label))
 
 (def stack-size 0x800000)
 (def guard-size 0x100000)
@@ -123,8 +126,9 @@
     (list (if (not (macos?))
               (list (load 0 31 0)
                     (add-immediate 1 31 8)))
-          (store-slot 0 argument-count-slot)
-          (store-slot 1 argument-vector-slot)
+          (address 9 kernel-object)
+          (store 0 9 8)
+          (store 1 9 16)
           (set-up-stack)
           (set-up-heap)
           (set-up-action)
@@ -134,9 +138,16 @@
           (move 29 28)
           (put-nil 25))))
 
-(def emit-exit
+; What comes after the top-level forms: the runtime's `runtime-start`, which calls `main`, gets the
+; kernel, and then the program is over.
+(def emit-main
   (fn []
-    (list (raw 0 0)
+    (list (load-global 'runtime-start)
+          (push 0)
+          (static kernel-object)
+          (push 0)
+          (call-function 1)
+          (raw 0 0)
           (exit-call))))
 
 (def emit-allocate
@@ -229,11 +240,13 @@
   (fn []
     (list (data-word truth-slot 0)
           (data-word unbound-slot 4)
-          (data-word argument-count-slot 0)
-          (data-word argument-vector-slot 0)
           (data-word guard-slot 0)
           (data-word heap-end-slot 0)
-          (data action-slot 8 (bytes 32)))))
+          (data action-slot 8 (bytes 32))
+          (data kernel-object
+                8
+                (binary->bytes (list (little-64 (+ (shift-left 2 8) 6))
+                                     (bytes 16)))))))
 
 (def emit-routines
   (fn []

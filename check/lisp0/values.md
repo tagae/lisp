@@ -150,15 +150,13 @@ Bytevectors
 the string does not follow what `b` becomes, and a string can hold a zero byte.
 
 ```lisp
-(def s (bytes->string b 2))
-(string-length s)                                       ; => 2
-(string-byte s 0)                                       ; => 65
-(string-byte s 1)                                       ; => 0
 (string-length (bytes->string b 0))                     ; => 0
 (identical? (bytes->string b 1) (bytes->string b 1))    ; => nil
 
-(bytes-set! b 0 66)
-(string-byte s 0)                                       ; => 65
+(let [s (bytes->string b 2)]
+  (bytes-set! b 0 66)
+  (list (string-length s) (string-byte s 0) (string-byte s 1)))
+; => (2 65 0)
 ```
 
 
@@ -194,8 +192,8 @@ named `"nil"` is a symbol, not `nil`.
 (identical? (symbol-name 'abc) (symbol-name 'abc))  ; => t
 (string-length (symbol-name 'abc))                  ; => 3
 
-(def name (bytes->string abc 2))
-(identical? (symbol-name (symbol name)) name)       ; => nil
+(let [name (bytes->string abc 2)]
+  (identical? (symbol-name (symbol name)) name))    ; => nil
 
 (symbol? (symbol "nil"))                            ; => t
 (identical? (symbol "nil") nil)                     ; => nil

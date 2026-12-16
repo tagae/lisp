@@ -27,8 +27,7 @@
 
 ;;; Names
 
-;; These follow compiler/check.lisp: `special-forms', `inline-primitives', `runtime-primitives' and
-;; `compile-only-primitives'.
+;; These follow compiler/check.lisp: `special-forms', `inline-primitives' and `runtime-primitives'.
 
 (defconst lisp0-special-forms
   '("quote" "if" "fn" "def" "let" "cond" "and" "or")
@@ -43,12 +42,12 @@
     "bytes" "bytes-length" "bytes-get" "bytes-set!"
     "array" "array-length" "array-get" "array-set!"
     "symbol" "symbol-name"
-    "read-file" "write-file" "write" "arguments" "exit")
+    "read-file" "write-file" "write" "exit")
   "The primitives of Lisp-0, which the interpreter and compiled code both have.")
 
 (defconst lisp0-compile-only-primitives
-  '("syscall" "load-word" "load-byte" "address-of" "make-symbol" "argument-count"
-    "argument-vector")
+  '("address-of" "make-symbol"
+    "syscall" "load-word" "load-byte" "argument-count" "argument-vector")
   "The primitives that only compiled code has, for the runtime to be written in.")
 
 

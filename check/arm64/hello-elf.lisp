@@ -29,4 +29,6 @@
         (movz 8 94 0)           ; exit_group
         (supervisor-call 0)))
 
-(write-file (first (arguments)) (elf-executable (assemble program)))
+(def main
+  (fn [kernel arguments]
+    (write-file kernel (first arguments) (elf-executable (assemble program)))))

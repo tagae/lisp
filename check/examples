@@ -5,7 +5,7 @@
 # in `lisp` code blocks, where an example is code followed by what it must give, in comments:
 #
 #     (if nil 1 2)        ; => 2
-#     (print "1\n")       ; writes "1\n"
+#     (print kernel "1")  ; writes "1"
 #     (quote)             ; error: malformed special form
 #     (fn [a a] 1)        ; error: malformed special form (compiler only)
 #
@@ -23,7 +23,9 @@
 # where the last form begins.
 #
 # The examples that end in an error are a program each. All the others make one program, in the
-# order of the document, so that a definition holds for the rest of it. In DIRECTORY:
+# order of the document, so that a definition holds for the rest of it. In a program, the definitions
+# are at top level and all the other forms are the body of `main`, so they can use `kernel`: every
+# definition is evaluated before any of them. In DIRECTORY:
 #
 # - program.lisp, and program.stdout what it must write: before each example, a line that names the
 #   specification and the line of its first expectation, then what the example writes. A value that
@@ -43,7 +45,6 @@ set -o errexit -o nounset
 }
 
 mkdir -p "$2"
-: >"$2/program.lisp"
 : >"$2/program.stdout"
 : >"$2/errors"
 
@@ -78,6 +79,25 @@ function unescape(literal,    text, i, c) {
     return text
 }
 
+# The lines of code from i to j: a definition goes to `definitions`, and anything else to `body`.
+function add(i, j,    line) {
+    for (; i <= j; i++) {
+        line = code[i]
+        if (line ~ /^[^ \t;]/)
+            defining = line ~ /^\(def([ )]|$)/
+        if (defining)
+            definitions = definitions line "\n"
+        else
+            body = body line "\n"
+    }
+}
+
+function write_program(file) {
+    printf "%s(def main (fn [kernel arguments]\n%s))\n", definitions, body == "" ? "nil" : body >file
+    close(file)
+    definitions = body = ""
+}
+
 function expect(text) {
     if (!line)
         line = FNR
@@ -95,7 +115,7 @@ function expect(text) {
     open = 1
 }
 
-function finish(    i, last, side, name) {
+function finish(    last, side, name, saved_definitions, saved_body) {
     if (message != "") {
         if (value != "")
             fail("a value and an error")
@@ -103,14 +123,18 @@ function finish(    i, last, side, name) {
         if (sub(/ \(compiler only\)$/, "", message))
             side = "compiler"
         name = directory "/" line
-        for (i = 1; i <= count; i++)
-            print code[i] >(name ".lisp")
+        saved_definitions = definitions
+        saved_body = body
+        definitions = body = ""
+        add(1, count)
+        write_program(name ".lisp")
+        definitions = saved_definitions
+        body = saved_body
         printf "%s", writes >(name ".stdout")
-        close(name ".lisp")
         close(name ".stdout")
         print line, side, message >>(directory "/errors")
     } else {
-        printf "(print \"%s:%d\\n\")\n", FILENAME, line >>program
+        body = body "(print kernel \"" FILENAME ":" line "\\n\")\n"
         printf "%s:%d\n%s", FILENAME, line, writes >>stdout
         last = count + 1
         if (value != "") {
@@ -119,13 +143,11 @@ function finish(    i, last, side, name) {
             if (!last)
                 fail("no form for the value")
         }
-        for (i = 1; i < last; i++)
-            print code[i] >>program
+        add(1, last - 1)
         if (value != "") {
-            print "(expect-value" >>program
-            for (i = last; i <= count; i++)
-                print code[i] >>program
-            print "\047" value ")" >>program
+            body = body "(expect-value kernel\n"
+            add(last, count)
+            body = body "\047" value ")\n"
         }
     }
     count = 0
@@ -136,16 +158,14 @@ function finish(    i, last, side, name) {
 
 # The end of a group of lines: an example still open ends, and code that no expectation follows is
 # for what comes after.
-function flush(    i) {
+function flush() {
     if (open)
         finish()
-    for (i = 1; i <= count; i++)
-        print code[i] >>program
+    add(1, count)
     count = 0
 }
 
 BEGIN {
-    program = directory "/program.lisp"
     stdout = directory "/program.stdout"
 }
 
@@ -178,5 +198,6 @@ END {
         exit 1
     if (inside)
         fail("a code block that does not end")
+    write_program(directory "/program.lisp")
 }
 ' "$1"

@@ -194,10 +194,10 @@ gives.
 ```lisp
 (and 1 2)               ; => 2
 (and)                   ; => t
-(and nil (print "x"))   ; => nil
+(and nil (first 1))     ; => nil
 (or nil 2)              ; => 2
 (or)                    ; => nil
-(or 1 (print "x"))      ; => 1
+(or 1 (first 1))        ; => 1
 ```
 
 
@@ -205,13 +205,14 @@ Calls
 -----
 
 A call evaluates its operator, then its operands from left to right, then checks that the operator
-is a function and the number of arguments.
+is a function and the number of arguments. (`kernel` is what a program writes with: see
+[Programs](programs.md).)
 
 ```lisp
-(let [] (print "1") ((let [] (print "2") (fn [a b] nil)) (print "3") nil))
+(let [] (print kernel "1") ((let [] (print kernel "2") (fn [a b] nil)) (print kernel "3") nil))
 ; writes "123"
 
-((print "1") (print "2"))
+((print kernel "1") (print kernel "2"))
 ; writes "12"
 ; error: not a function
 ```
@@ -219,7 +220,7 @@ is a function and the number of arguments.
 Brackets do not make a call, nor any other expression:
 
 ```lisp
-[print "1"]     ; error: malformed special form (compiler only)
+[pair 1 2]      ; error: malformed special form (compiler only)
 ```
 
 Calls in tail position do not grow the stack, so a loop can run for as long as it takes. The tail

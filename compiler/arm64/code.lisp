@@ -561,7 +561,7 @@
   (fn [head environment]
     (and (symbol? head)
          (not (lookup head environment))
-         (or (entry-of head inline-primitives) (entry-of head compile-only-primitives)))))
+         (entry-of head inline-primitives))))
 
 (def generate-inline
   (fn [name operands environment depth tail]

@@ -13,16 +13,16 @@ call as an argument.
 
 ```lisp
 (def print-number
-  (fn [n]
-    (print (integer->string n))
-    (print "\n")))
+  (fn [kernel n]
+    (print kernel (integer->string n))
+    (print kernel "\n")))
 
 ; Prints the numbers from `n` down to 1.
 (def count-down
-  (fn [n]
+  (fn [kernel n]
     (cond ((< 0 n)
-           (print-number n)
-           (count-down (- n 1))))))
+           (print-number kernel n)
+           (count-down kernel (- n 1))))))
 
 ; Adds the numbers from 1 to `n` to `total`.
 (def sum-to
@@ -31,8 +31,10 @@ call as an argument.
         (sum-to (- n 1) (+ total n))
         total)))
 
-(count-down 3)
-(print-number (sum-to 1000000 0))
+(def main
+  (fn [kernel arguments]
+    (count-down kernel 3)
+    (print-number kernel (sum-to 1000000 0))))
 ```
 
 ```console
@@ -50,8 +52,9 @@ thing it does. Such a _tail call_ takes the place of the call that makes it.
 Try it
 ------
 
-Add this to [`03-recursion.lisp`](03-recursion.lisp). It adds _after_ the recursive call returns, so
-every call has to wait for the next one, and the program stops with `error: stack overflow`.
+Add this to [`03-recursion.lisp`](03-recursion.lisp), and `(print-number kernel (deep-sum 1000000))`
+to the end of `main`. It adds _after_ the recursive call returns, so every call has to wait for the
+next one, and the program stops with `error: stack overflow`.
 
 ```lisp
 (def deep-sum
@@ -59,8 +62,6 @@ every call has to wait for the next one, and the program stops with `error: stac
     (if (< 0 n)
         (+ n (deep-sum (- n 1)))
         0)))
-
-(print-number (deep-sum 1000000))
 ```
 
 
@@ -70,8 +71,8 @@ Exercise: Powers
 Write `power`, which multiplies `base` by itself `exponent` times:
 
 ```lisp
-(print-number (power 2 10))   ; 1024
-(print-number (power 3 0))    ; 1
+(print-number kernel (power 2 10))   ; 1024
+(print-number kernel (power 3 0))    ; 1
 ```
 
 Then make your recursive call a tail call, with a second function that takes the result so far, as

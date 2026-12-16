@@ -245,9 +245,11 @@
     (list (check-object 0 1 33)
           (load 0 0 5))))
 
-; What only compiled code has.
+; What only compiled code has. What reaches the system or the memory takes the kernel first.
 
-; A symbol is a header of type 1 and its name.
+(def check-kernel (fn [] (check-object 0 6 33)))
+
+; A symbol is a header of type 1 and its name, a string in x0.
 (def emit-make-symbol
   (fn []
     (list (move 21 0)
@@ -265,36 +267,44 @@
           (shift-left-immediate 0 0 3)
           (shift-left-immediate 0 0 3))))
 
+(def untag-into
+  (fn [target source] (shift-right-signed-immediate target source 3)))
+
 (def emit-load-byte
   (fn []
-    (list (shift-right-signed-immediate 9 0 3)
+    (list (check-kernel)
+          (check-fixnum 1)
+          (untag-into 9 1)
           (load-8 0 9 0)
           (shift-left-immediate 0 0 3))))
 (def emit-load-word
   (fn []
-    (list (shift-right-signed-immediate 9 0 3)
+    (list (check-kernel)
+          (check-fixnum 1)
+          (untag-into 9 1)
           (load 0 9 0)
           (shift-left-immediate 0 0 3))))
 
-; A word that the system left in the data, as a fixnum.
-(def emit-raw-slot
-  (fn [slot]
-    (list (load-slot 0 slot)
+; A word of the kernel that start-up put there, as a fixnum.
+(def emit-kernel-field
+  (fn [offset]
+    (list (check-kernel)
+          (load 0 0 offset)
           (shift-left-immediate 0 0 3))))
 
-; The operands are the number of the system call and its six arguments, all fixnums. The value is
-; what the system returns, or minus the number of its error.
-(def untag-into
-  (fn [target source] (shift-right-signed-immediate target source 3)))
+; After the kernel, the operands are the number of the system call and its six arguments, all
+; fixnums. The value is what the system returns, or minus the number of its error.
 (def emit-syscall
   (fn []
-    (list (untag-into (system-call-register) 0)
-          (untag-into 0 1)
-          (untag-into 1 2)
-          (untag-into 2 3)
-          (untag-into 3 4)
-          (untag-into 4 5)
-          (untag-into 5 6)
+    (list (check-kernel)
+          (map check-fixnum '(1 2 3 4 5 6 7))
+          (untag-into (system-call-register) 1)
+          (untag-into 0 2)
+          (untag-into 1 3)
+          (untag-into 2 4)
+          (untag-into 3 5)
+          (untag-into 4 6)
+          (untag-into 5 7)
           (trap)
           (shift-left-immediate 0 0 3))))
 
@@ -328,11 +338,11 @@
           ((identical? name 'array-get) (emit-array-get))
           ((identical? name 'array-set!) (emit-array-set))
           ((identical? name 'symbol-name) (emit-symbol-name))
-          ((identical? name 'make-symbol) (emit-make-symbol))
+          ((identical? name 'make-symbol) (list (check-object 0 2 33) (emit-make-symbol)))
           ((identical? name 'address-of) (emit-address-of))
           ((identical? name 'load-byte) (emit-load-byte))
           ((identical? name 'load-word) (emit-load-word))
-          ((identical? name 'argument-count) (emit-raw-slot argument-count-slot))
-          ((identical? name 'argument-vector) (emit-raw-slot argument-vector-slot))
+          ((identical? name 'argument-count) (emit-kernel-field 5))
+          ((identical? name 'argument-vector) (emit-kernel-field 13))
           ((identical? name 'syscall) (emit-syscall))
           (t (panic "a primitive without code")))))

@@ -4,9 +4,11 @@
  *
  *   interpreter file... [-- argument...]
  *
- * It evaluates the top-level forms of each file in turn, and exits with status 0 unless the program
- * says otherwise. It reads all the files before it evaluates anything, so that nothing runs if
- * reading one of them fails. With no file it exits with status 2.
+ * It evaluates the top-level forms of each file in turn, which can do nothing to the system, and
+ * then calls `main`, which the program must define, with the kernel and the list of the arguments.
+ * It exits with status 0 unless the program says otherwise. It reads all the files before it
+ * evaluates anything, so that nothing runs if reading one of them fails. With no file it exits with
+ * status 2.
  *
  * Two checks, each on when its environment variable is set:
  *
@@ -27,6 +29,7 @@
 #include "heap.h"
 #include "primitives.h"
 #include "reader.h"
+#include "symbol.h"
 #include "system.h"
 
 static void report_heap(void) {
@@ -37,6 +40,17 @@ static value read_forms_of(const char *path) {
     value source = read_file(path);
 
     return read_source(object_bytes(source), (size_t)object_length(source));
+}
+
+static value symbol_of(const char *name) {
+    return intern((const unsigned char *)name, strlen(name));
+}
+
+/* Evaluates `(main kernel 'arguments)`, where the kernel, like most values, is itself. */
+static void call_main(value kernel, value arguments) {
+    value quoted = make_pair(symbol_of("quote"), make_pair(arguments, NIL));
+
+    evaluate(make_pair(symbol_of("main"), make_pair(kernel, make_pair(quoted, NIL))));
 }
 
 int main(int argc, char **argv) {
@@ -58,7 +72,7 @@ int main(int argc, char **argv) {
     }
     eval_init();
     define_primitives(getenv("INTERPRETER_CHECK_OVERFLOW") != NULL);
-    define_system_primitives(argc - first_argument, argv + first_argument);
+    define_system_primitives();
 
     sources = malloc((size_t)files * sizeof *sources);
     if (sources == NULL) {
@@ -75,5 +89,6 @@ int main(int argc, char **argv) {
         }
     }
     free(sources);
+    call_main(make_kernel(), make_string_list(argc - first_argument, argv + first_argument));
     return 0;
 }

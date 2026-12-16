@@ -45,8 +45,17 @@
 
 ; What the examples of a specification run for a value that they state (see examples).
 (def expect-value
-  (fn [value datum]
-    (if (as-stated? value datum) nil (print "the value differs\n"))))
+  (fn [kernel value datum]
+    (if (as-stated? value datum) nil (print kernel "the value differs\n"))))
+
+; What the checks at top level find wrong, as text. They have no kernel to write it with, so they
+; note it here, and `main` reports it.
+(def findings (buffer))
+(def note (fn [string] (buffer-add-bytes! findings (string->bytes string))))
+(def report
+  (fn [kernel]
+    (write kernel 1 (buffer->bytes findings))
+    (print kernel "done\n")))
 
 (def integer->string
   (fn [number]

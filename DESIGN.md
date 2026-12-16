@@ -15,7 +15,7 @@ Objectives
 
 **What it is.** A functional language of the Lisp family: immutable data by default, persistent data
 structures, composition over side effects. It is secure, with no ambient authority: a program can do
-only what it was handed the means to do (see [To design](#to-design)). It draws on Clojure, Common
+only what it was handed the means to do (see [Authority](#authority)). It draws on Clojure, Common
 Lisp, Go, and the messages of Smalltalk and Slate, uses its own names, and is source-compatible with
 none of them.
 
@@ -87,15 +87,12 @@ examples `make test` runs on the interpreter and on the compiler (see `check/exa
 checks are still code. Open: whether every check moves into such specifications, or the checks go
 back to being code alone.
 
-**No ambient authority.** The language, Lisp-0 included, is to be secure in the sense of
-[E](https://en.wikipedia.org/wiki/E_(programming_language)) and of Caja, which brought its model to
-JavaScript: authority travels only along references, so a program can reach only what it was handed.
-A plain program cannot read a file, write to a stream, exit or enter the system unless it is granted
-that. Today the duals are globals that any code can call, and the compile-only primitives reach
-memory and the system directly, so this changes Lisp-0 itself and must be settled before Lisp-0 is
-frozen. It changes how the compiler is written too: to call a function that writes to a file, the
-caller must first obtain a reference to that file. Open: how such a reference, and whatever else a
-program may do, is granted, to the compiler as to any program, and what stays inside the runtime.
+**Authority in the full language.** The rules of Lisp-0 hold (see [Authority](#authority)), with
+narrower objects than the kernel to hand out: a directory, a file, a stream, a clock, a generator of
+random numbers. What an object takes to make tells what it can do: `(random-generator 42)` needs an
+integer, so it can only give the same sequence every time, and one whose numbers cannot be predicted
+needs the kernel. Open: what these objects are, how a call finds its function from the types of its
+arguments, and how modules are kept from reaching each other through state that they share.
 
 **Namespaces** are left to the middle language: Lisp-0 keeps one namespace. The compiler does
 without them, and they would cost the interpreter globals keyed by namespace, functions that
@@ -105,8 +102,8 @@ and a name from another namespace always qualified, as `namespace:name`, with th
 reserves. Packages as in Common Lisp are not the model: their reader interns each symbol in the
 current package, so reading must alternate with evaluation. Namespaces carry no authority: a name
 that any file can write, such as `system:write-file`, is ambient authority under another spelling.
-Authority travels as values (see the item above), and namespaces only organise names. Open: how
-exports are declared, and whether a macro qualifies the names in its expansion.
+Authority travels as values (see [Authority](#authority)), and namespaces only organise names. Open:
+how exports are declared, and whether a macro qualifies the names in its expansion.
 
 **Streams.** The compiler is to read its source from a stream and write its output to one, without
 knowing whether it is a file or something else. The basic way to get at a file is to be
@@ -116,9 +113,9 @@ whole file as a bytevector. Open: how streams are supported.
 **A compiler without side effects.** Apart from reading its input and writing its output, the
 compiler is to work entirely in memory, holding the compiled program as a data structure or a stream
 of data. A check can then give a source as literal bytes and get the output as bytes in memory, to
-test what a construct compiles to. Today `compile-program` already gives the executable as a
-bytevector, but an error in a source writes to stderr and exits, and the compiler keeps the target
-and other state in globals.
+test what a construct compiles to. Today the checker gives what is wrong in a program as a value,
+and `compile-program` the executable as a bytevector, but an error that the reader finds goes to a
+function that must not return, and the compiler keeps the target and other state in globals.
 
 **Continuations.** A way to capture the rest of a computation, by continuation-passing style or
 otherwise, on which libraries can build asynchronous processing (`await` in JavaScript) and
@@ -395,11 +392,12 @@ It contains only what the compiler cannot reasonably do without, because every f
 implemented twice: in C in the interpreter, and in the code generator.
 
 **Special forms**, all hardcoded: `quote`, `if`, `fn`, `def`, `let`, `cond`, `and`, `or` (see
-`check/lisp0/forms.md`). Their names and those of the [compile-only primitives](#primitives) are
-reserved, and so are `set!`, which has no meaning in Lisp-0 and is kept for the later languages, `t`
-and `nil`: they cannot name a global, a parameter or a `let` binding.
+`check/lisp0/forms.md`). Their names are reserved, and so are `set!`, which has no meaning in Lisp-0
+and is kept for the later languages, `t` and `nil`: they cannot name a global, a parameter or a
+`let` binding.
 
-**Data**: pairs, interned symbols, fixnums, strings, bytevectors, arrays, functions and `nil`.
+**Data**: pairs, interned symbols, fixnums, strings, bytevectors, arrays, functions, `nil` and the
+kernel (see [Authority](#authority)).
 
 **Left out**, and why:
 
@@ -484,6 +482,11 @@ interpreter reads them as it does parentheses, and the compiler tells them apart
 lower case, hexadecimal digits in either case. A word that starts like an integer, with an optional
 sign and then a digit, must be one: `1+` and `1.5` are errors, not symbols. A literal that does not
 fit a fixnum is an error. In a string, `\n`, `\\` and `\"` are the only escapes.
+
+**Programs.** A program is its top-level forms, evaluated in order, and then the call
+`(main kernel arguments)`, where `arguments` is the list of the strings after `--` on the command
+line (see `check/lisp0/programs.md`). It ends when `main` returns, with status 0. The top-level
+forms have no kernel, so they can only compute.
 
 **Definitions.**
 
@@ -618,28 +621,56 @@ cheapest way:
 * The interpreter counts its recursion depth, and its reader counts nesting, since portable C99
   offers neither guard regions nor an alternate stack.
 
+### Authority
+
+Authority travels only along references, as in
+[E](https://en.wikipedia.org/wiki/E_(programming_language)) and in Caja, which brought its model to
+JavaScript: a function can do what its arguments let it do, and nothing else.
+
+* **The kernel** is the one value that the system and the memory are reached with. `syscall` takes
+  it like any function over it: there is no rule on who may call what, only an argument that the
+  caller has or has not. Anything else in its place is `wrong type`.
+* **A function has a reference** because it was given it as an argument, got it as the result of a
+  call, or captured it. No name, primitive or literal gives the kernel: `main` is called with it.
+* **The reader grants what a literal makes**, to everybody. Integers, strings, symbols and lists are
+  harmless, and no literal is ever to make anything that is not. An address is an integer, which
+  anyone can write, so reading memory takes the kernel as well.
+* **One object stands for both** the system and the memory, since a system call reads and writes at
+  any address that it is given.
+* **A function hands out less than the kernel** by handing out a function that captured it.
+* **Plain data is passed as data.** The arguments of the command line are a list that `main` gets,
+  with no primitive to ask for them.
+* **An error is not an effect of the caller's.** `(first 1)` stops the program and the runtime
+  reports it, but a program that chooses its message or its status does so with the kernel. The
+  reader of the compiler is therefore given the function that reports an error.
+
+These rules bound a program as a whole, not its functions against each other. Globals can hold
+arrays, which all the functions of a program share by name, so one that has the kernel can leave it
+there for the others. Lisp-0 has no modules, and keeping them apart is for the full language (see
+[To design](#to-design)).
+
 ### Primitives
 
 About thirty-five. Each exists because it cannot be written in Lisp-0, except a few such as
 `bit-or`, which would cost too much written in it:
 
-| Group              | Primitives                                              |
-|--------------------|---------------------------------------------------------|
-| Pairs              | `pair`, `first`, `rest`, `pair?`                        |
-| Types and identity | `identical?`, `symbol?`, `integer?`                     |
-| Arithmetic         | `+`, `-`, `*`, `quotient`, `<`                          |
-| Bits               | `bit-and`, `bit-or`, `shift-left`, `shift-right`        |
-| Strings            | `string-length`, `string-byte`, `bytes->string`         |
-| Bytevectors        | `bytes`, `bytes-length`, `bytes-get`, `bytes-set!`      |
-| Arrays             | `array`, `array-length`, `array-get`, `array-set!`      |
-| Symbols            | `symbol`, `symbol-name`                                 |
-| System             | `read-file`, `write-file`, `write`, `arguments`, `exit` |
+| Group              | Primitives                                         |
+|--------------------|----------------------------------------------------|
+| Pairs              | `pair`, `first`, `rest`, `pair?`                   |
+| Types and identity | `identical?`, `symbol?`, `integer?`                |
+| Arithmetic         | `+`, `-`, `*`, `quotient`, `<`                     |
+| Bits               | `bit-and`, `bit-or`, `shift-left`, `shift-right`   |
+| Strings            | `string-length`, `string-byte`, `bytes->string`    |
+| Bytevectors        | `bytes`, `bytes-length`, `bytes-get`, `bytes-set!` |
+| Arrays             | `array`, `array-length`, `array-get`, `array-set!` |
+| Symbols            | `symbol`, `symbol-name`                            |
+| System             | `read-file`, `write-file`, `write`, `exit`         |
 
 The last two groups are the **duals** (see below). Everything else that the compiler uses (list
 functions, string comparison, buffers, hash tables, SHA-256) is Lisp-0 code in the prelude.
 
-**Parameters.** `b` is a bytevector, `v` an array, `s` a string, `i` an index, `n` a fixnum and `x`
-any value:
+**Parameters.** `b` is a bytevector, `v` an array, `s` a string, `i` an index, `n` a fixnum, `k` the
+kernel and `x` any value:
 
 * `(bytes n)` is a new bytevector of `n` zero bytes. `(bytes-get b i)` and `(bytes-set! b i n)`,
   with `n` in 0–255, read and write one byte.
@@ -651,10 +682,8 @@ any value:
 * `(symbol s)` is the symbol named `s`. `(symbol "nil")` is no exception, as in Clojure: it is a
   symbol, not `nil`, and no source text reads as it. `symbol` therefore needs no special case on
   either side.
-* `(read-file s)` returns a bytevector. `(write-file s b)` and `(write stream b)`, with `stream` 1
-  for stdout or 2 for stderr, take a whole bytevector.
-* `(arguments)` lists the strings after `--`, and a byte above 127 in one of them is an error.
-  `(exit n)` takes `n` in 0–255.
+* `(read-file k s)` returns a bytevector. `(write-file k s b)` and `(write k stream b)`, with
+  `stream` 1 for stdout or 2 for stderr, take a whole bytevector. `(exit k n)` takes `n` in 0–255.
 * `shift-right` keeps the sign.
 
 `bytes-set!`, `array-set!`, `write` and `write-file` return `nil`.
@@ -664,20 +693,21 @@ be passed around and called like any other. It cannot be defined again, so compi
 emit a call by that name inline. The code generator also provides each primitive as a function, for
 the other uses.
 
-**Compile-only primitives**, which the compiler emits inline. They have no meaning under the
-interpreter, which does not know them: only the runtime and
+**Compile-only primitives** are like the others in compiled code, but the interpreter does not have
+them, since portable C cannot enter the system: only the runtime and
 [compilation into memory](#compilation-into-memory) use them, and the interpreter runs neither.
 Their set is frozen with the rest of Lisp-0. An address is a fixnum.
 
-* `(syscall number a b c d e f)` enters the system and gives what it returns, or minus the error
+* `(syscall k number a b c d e f)` enters the system and gives what it returns, or minus the error
   number.
-* `(load-word address)` and `(load-byte address)` read memory.
-* `(store-byte! address n)` writes one byte, `n` in 0–255.
-* `(sync-code address length)` brings the instruction cache up to date with the bytes written to
+* `(load-word k address)` and `(load-byte k address)` read memory.
+* `(store-byte! k address n)` writes one byte, `n` in 0–255.
+* `(sync-code k address length)` brings the instruction cache up to date with the bytes written to
   that range.
-* `(address-of x)` is the address of a heap object.
+* `(argument-count k)` and `(argument-vector k)` are what the process started with, from which the
+  runtime makes the list that `main` gets.
+* `(address-of x)` is the address of a heap object, of no use without the kernel.
 * `(make-symbol name)` is a new symbol, which the runtime's `symbol` interns.
-* `(argument-count)` and `(argument-vector)` are what the process started with.
 
 Start-up, the heap, the error exits and the stack overflow handler are emitted as code by the
 compiler, so the runtime writes no memory and needs no way to reach the stack pointer. `store-byte!`
@@ -709,8 +739,8 @@ The compiler's source is in three parts.
 so there are as few as possible and their contracts are as narrow as possible:
 
 * `read-file` returns a whole file as a bytevector. `write-file` creates a file from a whole
-  bytevector. `write` sends a bytevector to stdout or stderr. `arguments` returns the command-line
-  arguments as a list of strings. `exit` ends the program with a status.
+  bytevector. `write` sends a bytevector to stdout or stderr. `exit` ends the program with a status.
+  Each takes the kernel first. The list of the command-line arguments is made on both sides too.
 * `symbol` returns the unique symbol with a given name, and `symbol-name` its name. In compiled code
   the symbol table is a hash table over arrays, hashed by the contents of the name. The compiler
   emits `symbol-name` inline.
@@ -737,8 +767,8 @@ serves people writing Lisp belong in compiled code, never here, however little C
 **It is as small as it can be**: about 1,000–1,500 lines. What keeps it small:
 
 * **It only runs files.** `interpreter file... -- argument...` evaluates the top-level forms of each
-  file in order and exits. It reads them all first, so that nothing runs if reading one fails. There
-  is no REPL.
+  file in order, calls `main` and exits. It reads them all first, so that nothing runs if reading
+  one fails. There is no REPL.
 * **Errors exit.** An error writes its message from the table and exits with its status. There is no
   recovery, so no `setjmp`.
 * **The compiler checks the source.** The interpreter leaves out the program errors that need code
@@ -857,7 +887,8 @@ Committed before any code generation:
   array.
 * **Layouts.** A pair is `first` and `rest`. A string or a bytevector is its header and its bytes,
   padded with zeros to 8 bytes. An array is its header and its elements. The type codes are 1 for a
-  symbol, 2 for a string, 3 for a bytevector, 4 for an array and 5 for a function.
+  symbol, 2 for a string, 3 for a bytevector, 4 for an array, 5 for a function and 6 for the kernel,
+  of which there is one.
 * **A contiguous bump-allocated heap**: reserve a large region up front as inaccessible
   (`PROT_NONE`), which no system counts against its memory, and make it readable and writable in
   chunks as the heap reaches them. `MAP_NORESERVE` would not do: Linux ignores it under strict
@@ -930,9 +961,9 @@ and lc1 == lc2 holds as before.
   A cell holds the word 4 until a `def` fills it, as a slot does.
 * They start with the prelude, compiled into memory from `prelude.lisp`, which every compile reads
   anyway, and with the inline primitives as functions.
-* The compiler hands in its duals as values: `symbol`, `read-file`, `write-file`, `write`,
-  `arguments` and `exit`. Sharing `symbol` keeps each symbol one: the `if` that an expander builds
-  is the `if` that the checker looks for.
+* The compiler hands in its duals as values. Sharing `symbol` keeps each symbol one: the `if` that
+  an expander builds is the `if` that the checker looks for. Those of the system do nothing without
+  the kernel, which an expander is not given: expanding a macro has no effect outside the compiler.
 
 The compiler therefore never needs the addresses of its own globals, which no primitive gives, and a
 program can define any name at compile time, `generate` or `map` included, without touching the
@@ -1119,6 +1150,10 @@ Designs considered and rejected
   instead of 16 in a heap that is never freed.
 * **A collector or pre-resolved variables in the interpreter** — they would let the bootstrap
   compiler grow further. Instead the bootstrap compiler stops at the middle language.
+* **A rule on who may enter the system**, such as the runtime alone: a second mechanism beside the
+  argument that says the same, and one that a check of the source has to enforce.
+* **Passing `main` the functions on the system** instead of the kernel: they would have to be made
+  for it on both sides, while any program can make them from the kernel.
 * **Marking the duals in the source**, with a special form or a rule that a builtin wins over a
   definition of the same name — both need code in the interpreter. Keeping the duals' bodies in the
   runtime, which the interpreter never loads, needs none.

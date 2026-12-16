@@ -31,4 +31,6 @@
         (movz 16 1 0)           ; exit
         (supervisor-call 0x80)))
 
-(write-file (first (arguments)) (mach-o-executable (assemble program)))
+(def main
+  (fn [kernel arguments]
+    (write-file kernel (first arguments) (mach-o-executable (assemble program)))))

@@ -1,5 +1,14 @@
 # shellcheck shell=sh
-# The message of each error of Lisp-0, for the scripts that check them. To be sourced.
+# What the scripts that check the errors of Lisp-0 share. To be sourced.
+
+# program_of SOURCE: the program of a source in a table. One that uses `kernel` is the body of
+# `main`, and any other is the whole program.
+program_of() {
+    case $1 in
+    *kernel*) echo "(def main (fn [kernel arguments] $1))" ;;
+    *) printf '%s\n' "$1" ;;
+    esac
+}
 
 # message_of STATUS
 message_of() {

@@ -12,7 +12,8 @@
  * bytevector is its header and its bytes, padded with zeros to 8 bytes. An array is its header and
  * its elements. The length counts the bytes of the former and the elements of the latter.
  *
- * What functions and symbols hold is the interpreter's own, which no program can observe.
+ * What functions, symbols and the kernel hold is the interpreter's own, which no program can
+ * observe.
  *
  * Signed integers are not used: a fixnum is handled as the two's complement of its value, in a
  * `uint64_t`, so that nothing is undefined or up to the C compiler.
@@ -36,7 +37,14 @@ enum tag { TAG_FIXNUM = 0, TAG_PAIR = 1, TAG_NIL = 2, TAG_OBJECT = 3 };
 /* What a global variable without a definition holds. No program can get hold of it. */
 #define UNBOUND ((value)4)
 
-enum type { TYPE_SYMBOL = 1, TYPE_STRING = 2, TYPE_BYTES = 3, TYPE_ARRAY = 4, TYPE_FUNCTION = 5 };
+enum type {
+    TYPE_SYMBOL = 1,
+    TYPE_STRING = 2,
+    TYPE_BYTES = 3,
+    TYPE_ARRAY = 4,
+    TYPE_FUNCTION = 5,
+    TYPE_KERNEL = 6
+};
 
 /* The fixnum of a number given in two's complement. Bits beyond the 61 of a fixnum are dropped. */
 value make_fixnum(uint64_t number);

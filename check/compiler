@@ -150,7 +150,7 @@ for directory in compiler/*/; do
         "$root/check/$arch/instructions.lisp"
 done
 
-# expect_failure STATUS SOURCE: compiling fails so, or else running does.
+# expect_failure STATUS PROGRAM: compiling fails so, or else running does.
 expect_failure() {
     begin "error $1: $2"
     printf '%s\n' "$2" >"$work/error.lisp"
@@ -200,9 +200,11 @@ done
 
 for table in check/errors.table check/compiler-errors.table; do
     while read -r expected source; do
-        expect_failure "$expected" "$source"
+        expect_failure "$expected" "$(program_of "$source")"
     done <$table
 done
+# No name refers to the kernel.
+expect_failure 30 kernel
 
 # source NAME TEXT
 source_file() {
@@ -223,9 +225,8 @@ check_result 11 '' 'error: bad character' 'a control character in a comment'
 
 begin 'the arguments of a program'
 source_file echo '
-    (def echo (fn [all]
-      (cond (all (print (string-append (first all) "\n")) (echo (rest all))))))
-    (echo (arguments))'
+    (def main (fn [kernel all]
+      (cond (all (print kernel (string-append (first all) "\n")) (main kernel (rest all))))))'
 build "$root/check/support.lisp" "$work/echo.lisp"
 chmod +x "$work/program"
 run 0 '' ''
@@ -238,7 +239,7 @@ d' '' -- a 'b c' '' -- d
 run 10 '' 'error: non-ASCII byte' -- "$(printf '\303\251')"
 
 begin 'stdout closed'
-source_file closed '(write 1 (bytes 1))'
+source_file closed "$(program_of '(write kernel 1 (bytes 1))')"
 build "$work/closed.lisp"
 chmod +x "$work/program"
 status=0
@@ -247,8 +248,15 @@ limited "$work/program" >&- 2>"$work/stderr" || status=$?
 check_result 41 '' 'error: write failed' 'stdout closed'
 
 begin 'exit'
-source_file exit '(exit 7) (exit 8)'
+source_file exit "$(program_of '(exit kernel 7) (exit kernel 8)')"
 build "$work/exit.lisp"
+chmod +x "$work/program"
+run 7 '' ''
+
+begin 'a system call, as a value'
+source_file syscall "$(program_of '
+    ((fn [enter] (enter kernel runtime-exit-call 7 0 0 0 0 0)) syscall)')"
+build "$work/syscall.lisp"
 chmod +x "$work/program"
 run 7 '' ''
 

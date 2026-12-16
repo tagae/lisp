@@ -2,7 +2,7 @@
 ; which are loaded before this file. A check that fails writes its name, and the program ends with
 ; `done`.
 
-(def expect (fn [name holds] (if holds nil (print (string-append name "\n")))))
+(def expect (fn [name holds] (if holds nil (note (string-append name "\n")))))
 (def is (fn [name x y] (expect name (identical? x y))))
 (def is-string (fn [name x y] (expect name (string=? x y))))
 
@@ -196,6 +196,8 @@
 (is-digest 0 10000 "0cd0bf930677960951dda8588edcb6b293c0c3b26ef3ba72cddff4ddfc6822c7")
 
 ; Output.
-(print "")
-(print-error "")
-(print "done\n")
+(def main
+  (fn [kernel arguments]
+    (print kernel "")
+    (print-error kernel "")
+    (report kernel)))

@@ -203,8 +203,8 @@
 
 ; Output.
 
-(def print (fn [string] (write 1 (string->bytes string))))
-(def print-error (fn [string] (write 2 (string->bytes string))))
+(def print (fn [kernel string] (write kernel 1 (string->bytes string))))
+(def print-error (fn [kernel string] (write kernel 2 (string->bytes string))))
 
 ; Arrays.
 

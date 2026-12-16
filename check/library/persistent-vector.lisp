@@ -5,10 +5,10 @@
 (def expect
   (fn [label step holds]
     (cond ((not holds)
-           (print label)
-           (print " at ")
-           (print (integer->string step))
-           (print "\n")))))
+           (note label)
+           (note " at ")
+           (note (integer->string step))
+           (note "\n")))))
 
 ; The model: a list, with each operation done the slow way.
 
@@ -180,4 +180,4 @@
 (expect "nils: the others" 0 (identical? (pv-nth many-nils 1049) nil))
 (expect "nils: the last" 0 (identical? (pv-nth (pv-pop many-nils) 1098) nil))
 
-(print "done\n")
+(def main (fn [kernel arguments] (report kernel)))

@@ -6,9 +6,11 @@
 
 ; `print` takes a string, so a number is converted first. The body runs both in order.
 (def print-number
-  (fn [n]
-    (print (integer->string n))
-    (print "\n")))
+  (fn [kernel n]
+    (print kernel (integer->string n))
+    (print kernel "\n")))
 
-(print-number (square 7))
-(print-number (sum-of-squares 3 4))
+(def main
+  (fn [kernel arguments]
+    (print-number kernel (square 7))
+    (print-number kernel (sum-of-squares 3 4))))

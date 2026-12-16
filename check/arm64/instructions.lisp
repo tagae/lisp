@@ -113,4 +113,4 @@
 (is-word "cbnz" (word-at compared 1) 0xB5FFFFE9)
 (is-word "bl" (word-at compared 2) 0x97FFFFFE)
 
-(print "done\n")
+(def main (fn [kernel arguments] (report kernel)))

@@ -10,31 +10,30 @@
 ;
 ; The first error in a source is the one reported.
 
-; An error in the program being compiled: the same line and exit status that running it would give.
-(def compile-error
-  (fn [status message]
-    (print-error "error: ")
-    (print-error message)
-    (print-error "\n")
-    (exit status)))
+; Reading goes through a source, from a position in it. What reads a form gives the form with the
+; position after it, as a pair: (form . position).
+;
+; A source is a pair: its bytes, and the function that an error in them is for, which takes the
+; status and the message of the error that running the source would give, and does not return.
 
-(def unbalanced (fn [] (compile-error 16 "unbalanced form")))
+(def source-error (fn [source status message] ((rest source) status message)))
 
-; Fails unless the byte is allowed in a source.
-(def check-source-byte
-  (fn [byte]
-    (cond ((< 127 byte) (compile-error 10 "non-ASCII byte"))
-          ((and (>= byte 32) (<= byte 126)) nil)
-          ((or (identical? byte 9) (identical? byte 10) (identical? byte 13)) nil)
-          (t (compile-error 11 "bad character")))))
-
-; Reading goes through a source, a bytevector, from a position in it. What reads a form gives the
-; form with the position after it, as a pair: (form . position).
+(def unbalanced (fn [source] (source-error source 16 "unbalanced form")))
+(def bad-character (fn [source] (source-error source 11 "bad character")))
+(def bad-integer (fn [source] (source-error source 14 "bad integer")))
 
 ; The byte at the position, or `nil` at the end.
 (def peek
   (fn [source at]
-    (if (< at (bytes-length source)) (bytes-get source at))))
+    (if (< at (bytes-length (first source))) (bytes-get (first source) at))))
+
+; Fails unless the byte is allowed in a source.
+(def check-source-byte
+  (fn [source byte]
+    (cond ((< 127 byte) (source-error source 10 "non-ASCII byte"))
+          ((and (>= byte 32) (<= byte 126)) nil)
+          ((or (identical? byte 9) (identical? byte 10) (identical? byte 13)) nil)
+          (t (bad-character source)))))
 
 ; The position of the first byte from `at` on that is neither a blank nor in a comment.
 (def skip-blanks
@@ -49,7 +48,7 @@
   (fn [source at]
     (let [byte (peek source at)]
       (cond ((or (not byte) (identical? byte 10)) (skip-blanks source at))
-            (t (check-source-byte byte)
+            (t (check-source-byte source byte)
                (skip-comment source (+ at 1)))))))
 
 (def closing-byte? (fn [byte] (or (identical? byte 41) (identical? byte 93))))
@@ -61,7 +60,7 @@
     (let [next (skip-blanks source at)
           byte (peek source next)]
       (cond ((identical? byte end) (pair (reverse forms) (if end (+ next 1) next)))
-            ((or (not byte) (closing-byte? byte)) (unbalanced))
+            ((or (not byte) (closing-byte? byte)) (unbalanced source))
             (t (let [read (read-form source next)]
                  (read-sequence source (rest read) end (pair (first read) forms))))))))
 
@@ -78,22 +77,22 @@
 (def read-quoted
   (fn [source at]
     (let [next (skip-blanks source at)]
-      (if (not (peek source next)) (unbalanced))
+      (if (not (peek source next)) (unbalanced source))
       (let [read (read-form source next)]
         (pair (list 'quote (first read)) (rest read))))))
 
 (def escape-value
-  (fn [byte]
+  (fn [source byte]
     (cond ((identical? byte 110) 10)
           ((or (identical? byte 92) (identical? byte 34)) byte)
-          (t (compile-error 12 "bad escape")))))
+          (t (source-error source 12 "bad escape")))))
 
 ; The byte of a string at the position, which must be there.
 (def string-source-byte
   (fn [source at]
     (let [byte (peek source at)]
-      (if (not byte) (compile-error 13 "unterminated string"))
-      (check-source-byte byte)
+      (if (not byte) (source-error source 13 "unterminated string"))
+      (check-source-byte source byte)
       byte)))
 
 ; The rest of a string, whose bytes so far are in `text`.
@@ -102,7 +101,7 @@
     (let [byte (string-source-byte source at)]
       (cond ((identical? byte 34) (pair (buffer->string text) (+ at 1)))
             ((identical? byte 92)
-             (buffer-push! text (escape-value (string-source-byte source (+ at 1))))
+             (buffer-push! text (escape-value source (string-source-byte source (+ at 1))))
              (read-string source (+ at 2) text))
             (t (buffer-push! text byte)
                (read-string source (+ at 1) text))))))
@@ -148,11 +147,12 @@
 ; above it. Gives `nil` when out of range, and reads on, since a malformed integer wins over that.
 ; (`and` gives its last operand, so a total that stays in range is the new total.)
 (def parse-digits
-  (fn [word at base total]
+  (fn [source word at base total]
     (if (< at (string-length word))
         (let [digit (digit-value (string-byte word at))]
-          (if (or (not digit) (>= digit base)) (compile-error 14 "bad integer"))
-          (parse-digits word
+          (if (or (not digit) (>= digit base)) (bad-integer source))
+          (parse-digits source
+                        word
                         (+ at 1)
                         base
                         (and total
@@ -166,24 +166,25 @@
          (identical? (string-byte word at) 48)
          (identical? (string-byte word (+ at 1)) 120))))
 
+; The integer that the word is, which is from the source.
 (def parse-integer
-  (fn [word]
+  (fn [source word]
     (let [start (if (sign-byte? (string-byte word 0)) 1 0)
           negative (identical? (string-byte word 0) 45)
           hexadecimal (hexadecimal-at? word start)
           at (if hexadecimal (+ start 2) start)]
-      (if (identical? at (string-length word)) (compile-error 14 "bad integer"))
-      (let [total (parse-digits word at (if hexadecimal 16 10) 0)]
+      (if (identical? at (string-length word)) (bad-integer source))
+      (let [total (parse-digits source word at (if hexadecimal 16 10) 0)]
         (if (or (not total)
                 (and (not negative) (identical? total smallest-fixnum)))
-            (compile-error 15 "integer out of range"))
+            (source-error source 15 "integer out of range"))
         (if negative total (- 0 total))))))
 
 (def read-word
   (fn [source at]
     (let [scanned (scan-word source at (buffer))
           word (first scanned)]
-      (pair (cond ((looks-like-integer? word) (parse-integer word))
+      (pair (cond ((looks-like-integer? word) (parse-integer source word))
                   ((string=? word "nil") nil)
                   (t (symbol word)))
             (rest scanned)))))
@@ -196,10 +197,10 @@
             ((identical? byte 91) (read-bracketed source (+ at 1)))
             ((identical? byte 39) (read-quoted source (+ at 1)))
             ((identical? byte 34) (read-string source (+ at 1) (buffer)))
-            ((closing-byte? byte) (unbalanced))
+            ((closing-byte? byte) (unbalanced source))
             ((symbol-byte? byte) (read-word source at))
-            ((< 127 byte) (compile-error 10 "non-ASCII byte"))
-            (t (compile-error 11 "bad character"))))))
+            ((< 127 byte) (source-error source 10 "non-ASCII byte"))
+            (t (bad-character source))))))
 
-; The list of the forms of the source, a bytevector.
-(def read-source (fn [source] (first (read-sequence source 0 nil nil))))
+; The list of the forms in the bytes of a source. `fail` is what an error in them is for.
+(def read-source (fn [bytes fail] (first (read-sequence (pair bytes fail) 0 nil nil))))
