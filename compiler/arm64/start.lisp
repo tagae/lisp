@@ -8,15 +8,15 @@
 ; at a time as allocation reaches them. Nothing is freed.
 
 ; Words of the data.
-(def guard-slot (label))    ; The start of the memory below the stack.
-(def heap-end-slot (label))
-(def action-slot (label))   ; What `sigaction` is given: four words.
-(def fault-handler (label))
+(def guard-slot "guard slot") ; The start of the memory below the stack.
+(def heap-end-slot "heap end slot")
+(def action-slot "action slot") ; What `sigaction` is given: four words.
+(def fault-handler "fault handler")
 
 ; The kernel: a static object of type 6 and two words, the number of arguments that the system gave
 ; the process and the address of their vector. Only the code at the end of start-up has it, to give
 ; it to `main`.
-(def kernel-object (label))
+(def kernel-object "kernel object")
 
 (def stack-size 0x800000)
 (def guard-size 0x100000)
@@ -24,21 +24,18 @@
 
 ; The system calls. Their numbers differ, and how the system is entered.
 
-(def system-call-register (fn [] (per-system 16 8)))
-
 ; Enters the system. The value is in x0: on an error, minus its number, as Linux gives it. macOS
 ; sets the carry flag instead, and gives the number as it is.
 (def trap
   (fn []
-    (if (macos?)
-        (list (supervisor-call 0x80)
-              (skip-if condition-unsigned-below) ; The carry flag is clear.
-              (subtract 0 31 0))
-        (supervisor-call 0))))
+    (per-system (list (supervisor-call 0x80)
+                      (skip-if condition-unsigned-below) ; The carry flag is clear.
+                      (subtract 0 31 0))
+                (supervisor-call 0))))
 
 (def system-call
   (fn [macos linux]
-    (list (raw (system-call-register) (per-system macos linux))
+    (list (per-system (raw 16 macos) (raw 8 linux))
           (trap))))
 
 (def write-call (fn [] (system-call 4 64)))
@@ -50,7 +47,7 @@
     (list (raw 0 0)
           (raw 1 size)
           (raw 2 0) ; No access.
-          (raw 3 (per-system 0x1002 0x22)) ; Private and anonymous.
+          (per-system (raw 3 0x1002) (raw 3 0x22)) ; Private and anonymous.
           (raw 9 1)
           (subtract 4 31 9) ; No file.
           (raw 5 0)
@@ -95,12 +92,11 @@
     (list (address 10 action-slot)
           (address 9 fault-handler)
           (store 9 10 0)
-          (if (macos?)
-              (list (store 9 10 8)
-                    (raw 9 0x4000000000) ; SA_SIGINFO, above an empty mask.
-                    (store 9 10 16))
-              (list (raw 9 4) ; SA_SIGINFO
-                    (store 9 10 8))))))
+          (per-system (list (store 9 10 8)
+                            (raw 9 0x4000000000) ; SA_SIGINFO, above an empty mask.
+                            (store 9 10 16))
+                      (list (raw 9 4) ; SA_SIGINFO
+                            (store 9 10 8))))))
 
 (def handle-signal
   (fn [signal]
@@ -123,9 +119,9 @@
 ; them on the stack.
 (def emit-start-up
   (fn []
-    (list (if (not (macos?))
-              (list (load 0 31 0)
-                    (add-immediate 1 31 8)))
+    (list (per-system nil
+                      (list (load 0 31 0)
+                            (add-immediate 1 31 8)))
           (address 9 kernel-object)
           (store 0 9 8)
           (store 1 9 16)
@@ -133,7 +129,7 @@
           (set-up-heap)
           (set-up-action)
           (handle-signal 11) ; SIGSEGV
-          (handle-signal (per-system 10 7)) ; SIGBUS
+          (per-system (handle-signal 10) (handle-signal 7)) ; SIGBUS
           (make-truth)
           (move 29 28)
           (put-nil 25))))
@@ -191,8 +187,8 @@
     (38 "error: out of memory\n")
     (70 "internal error: memory fault\n")))
 
-; Each status, with the label of the code that reports its error.
-(def error-labels (map (fn [message] (pair (first message) (label))) error-messages))
+; The code that reports an error has the message as its name.
+(def error-label (fn [status] (second (entry-of status error-messages))))
 
 ; Each error loads its message, its length and its status, and goes to the code that writes the one
 ; and exits with the other.
@@ -224,9 +220,7 @@
 (def emit-fault-handler
   (fn []
     (list fault-handler
-          (if (macos?)
-              (load 9 3 24)
-              (load 9 1 16))
+          (per-system (load 9 3 24) (load 9 1 16))
           (load-slot 10 guard-slot)
           (subtract 9 9 10)
           (raw 10 guard-size)
@@ -239,14 +233,15 @@
 (def emit-slots
   (fn []
     (list (data-word truth-slot 0)
+          (data-word symbols-slot 2)
           (data-word unbound-slot 4)
           (data-word guard-slot 0)
           (data-word heap-end-slot 0)
-          (data action-slot 8 (bytes 32))
+          (data action-slot 8 (zeros 32))
           (data kernel-object
                 8
                 (binary->bytes (list (little-64 (+ (shift-left 2 8) 6))
-                                     (bytes 16)))))))
+                                     (zeros 16)))))))
 
 (def emit-routines
   (fn []
@@ -256,8 +251,3 @@
             (emit-errors error-messages die)
             (emit-die die)
             (emit-fault-handler)))))
-
-(def begin-program!
-  (fn [target forms]
-    (array-set! target-system 0 target)
-    (define-slots! forms)))

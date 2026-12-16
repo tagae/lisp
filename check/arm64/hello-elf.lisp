@@ -31,4 +31,4 @@
 
 (def main
   (fn [kernel arguments]
-    (write-file kernel (first arguments) (elf-executable (assemble program)))))
+    (write-file kernel (first arguments) (elf-executable (assemble 'linux (list program))))))

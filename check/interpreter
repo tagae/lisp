@@ -102,7 +102,7 @@ check_errors() {
     # No name refers to the kernel.
     expect_error 30 'unbound variable' kernel
     # `write` fails when stdout is closed.
-    program closed "$(program_of '(write kernel 1 (bytes 1))')"
+    program closed "$(program_of "(write kernel 1 (bytes '(0)))")"
     status=0
     "$interpreter" "$work/closed.lisp" >&- 2>"$work/stderr" || status=$?
     if [ $status -ne 41 ] || [ "$(cat "$work/stderr")" != 'error: write failed' ]; then
@@ -125,25 +125,17 @@ check_command_line() {
     program exit "$(program_of '(exit kernel 7) (exit kernel 8)')"
     expect 7 '' '' "$work/exit.lisp"
 
-    program streams "$(program_of '
-        (let [b (bytes 1)]
-          (bytes-set! b 0 111)
-          (write kernel 1 b)
-          (bytes-set! b 0 101)
-          (write kernel 2 b))')"
+    program streams "$(program_of "(write kernel 1 (bytes '(111))) (write kernel 2 (bytes '(101)))")"
     expect 0 o e "$work/streams.lisp"
 
     # Writes each argument and a line feed after it.
-    program echo '
-        (def copy (fn [s b i]
-          (cond ((< i (string-length s))
-                 (bytes-set! b i (string-byte s i))
-                 (copy s b (+ i 1)))
-                (t (bytes-set! b i 10) b))))
+    program echo "
+        (def onto (fn [s n tail]
+          (if (< 0 n) (onto s (- n 1) (pair (string-byte s (- n 1)) tail)) tail)))
         (def main (fn [kernel all]
           (cond (all
-                 (write kernel 1 (copy (first all) (bytes (+ (string-length (first all)) 1)) 0))
-                 (main kernel (rest all))))))'
+                 (write kernel 1 (bytes (onto (first all) (string-length (first all)) '(10))))
+                 (main kernel (rest all))))))"
     expect 0 '' '' "$work/echo.lisp"
     expect 0 '' '' "$work/echo.lisp" --
     expect 0 'a

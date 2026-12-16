@@ -1,29 +1,27 @@
 /*
  * The primitives of Lisp-0 that work on values: all but those that deal with the system (see
- * system.h). Each takes a fixed number of operands, where `b` is a bytevector, `v` an array, `s` a
- * string, `i` an index, `n` a fixnum and `x` any value:
+ * system.h). Each takes a fixed number of operands, where `b` is a bytevector, `s` a string, `i` an
+ * index, `n` a fixnum and `x` any value:
  *
  *   (pair x x) (first x) (rest x) (pair? x)
  *   (identical? x x) (symbol? x) (integer? x)
  *   (+ n n) (- n n) (* n n) (quotient n n) (< n n)
  *   (bit-and n n) (bit-or n n) (shift-left n n) (shift-right n n)
- *   (string-length s) (string-byte s i) (bytes->string b n)
- *   (bytes n) (bytes-length b) (bytes-get b i) (bytes-set! b i n)
- *   (array n) (array-length v) (array-get v i) (array-set! v i x)
+ *   (string-length s) (string-byte s i) (bytes->string b)
+ *   (bytes parts) (bytes-length b) (bytes-get b i)
  *   (symbol s) (symbol-name symbol)
  *
- * A predicate gives `t` or `nil`. `first` and `rest` of `nil` are `nil`. `(bytes n)` is a new
- * bytevector of n zero bytes, `(array n)` a new array of n elements, each `nil`.
- * `(bytes->string b n)` is the string of the first n bytes of b. `bytes-set!` and `array-set!`
- * give `nil`.
+ * A predicate gives `t` or `nil`. `first` and `rest` of `nil` are `nil`. `(bytes parts)` is a new
+ * bytevector of the parts in a list, each a byte or a bytevector. `(bytes->string b)` is the string
+ * of the bytes of b. No primitive changes a value.
  *
  * Arithmetic is on 61-bit signed integers and wraps. Division truncates toward zero.
  * `shift-right` keeps the sign.
  *
  * The operands are checked from left to right, the type of each before its range. An index outside
  * its object is `index out of range`. A number that a primitive cannot accept is `value out of
- * range`: a negative length, a byte outside 0 to 255, and for `bytes->string` a count outside 0 to
- * the length of b, a byte above 127 among those it takes, and a shift count outside 0 to 63.
+ * range`: a byte outside 0 to 255, or above 127 for `bytes->string`, and a shift count outside 0 to
+ * 63.
  */
 
 #ifndef PRIMITIVES_H

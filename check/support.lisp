@@ -11,10 +11,7 @@
 
 (def string-append
   (fn [a b]
-    (let [joined (bytes (+ (string-length a) (string-length b)))]
-      (string-copy! a joined 0)
-      (string-copy! b joined (string-length a))
-      (bytes->string joined (bytes-length joined)))))
+    (list->string (string-onto a (string-length a) (string-onto b (string-length b) nil)))))
 
 ; The digits of a number that is 0 or less, before `digits`. Going down from 0 rather than up covers
 ; the smallest fixnum, which has no positive counterpart.
@@ -24,15 +21,15 @@
           left (quotient number 10)]
       (if (identical? left 0) more (decimal-digits left more)))))
 
-(def push-all!
-  (fn [buffer list]
-    (cond (list
-           (buffer-push! buffer (first list))
-           (push-all! buffer (rest list))))))
+(def integer->string
+  (fn [number]
+    (if (< number 0)
+        (list->string (pair 45 (decimal-digits number nil)))
+        (list->string (decimal-digits (- 0 number) nil)))))
 
 ; Whether a value has the shape and contents of a datum: a list, a symbol, an integer, a string or
-; nil. Lisp-0 cannot tell a string from a bytevector, an array or a function, so where the datum is
-; a string, the value must be one.
+; nil. Lisp-0 cannot tell a string from a bytevector or a function, so where the datum is a string,
+; the value must be one.
 (def as-stated?
   (fn [value datum]
     (cond ((pair? datum)
@@ -48,18 +45,19 @@
   (fn [kernel value datum]
     (if (as-stated? value datum) nil (print kernel "the value differs\n"))))
 
-; What the checks at top level find wrong, as text. They have no kernel to write it with, so they
-; note it here, and `main` reports it.
-(def findings (buffer))
-(def note (fn [string] (buffer-add-bytes! findings (string->bytes string))))
-(def report
-  (fn [kernel]
-    (write kernel 1 (buffer->bytes findings))
-    (print kernel "done\n")))
+; A check gives its name if it finds something wrong, and else `nil`. The checks of a program are in
+; lists, which its `main` reports.
+(def expect (fn [name holds] (if holds nil name)))
+(def is (fn [name x y] (expect name (identical? x y))))
 
-(def integer->string
-  (fn [number]
-    (let [text (buffer)]
-      (if (< number 0) (buffer-push! text 45))
-      (push-all! text (decimal-digits (if (< number 0) number (- 0 number)) nil))
-      (buffer->string text))))
+; Writes the names of the checks that failed, which are in lists within `findings`.
+(def report-findings
+  (fn [kernel findings]
+    (cond ((pair? findings)
+           (report-findings kernel (first findings))
+           (report-findings kernel (rest findings)))
+          (findings (print kernel (string-append findings "\n"))))))
+(def report
+  (fn [kernel findings]
+    (report-findings kernel findings)
+    (print kernel "done\n")))

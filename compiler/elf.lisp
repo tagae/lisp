@@ -20,7 +20,7 @@
           2 ; 64 bits,
           1 ; least significant byte first,
           1 ; version 1.
-          (bytes 9)
+          (zeros 9)
           (little-16 2) ; An executable
           (little-16 elf-machine) ; for this machine.
           (little-32 1)
@@ -50,7 +50,7 @@
 (def elf-executable
   (fn [assembly]
     (let [data (assembly-data assembly)
-          text-length (+ elf-code-offset (bytes-length (assembly-code assembly)))
+          text-length (+ elf-code-offset (assembly-code-length assembly))
           data-offset (align-up text-length elf-alignment)
           headers (binary->bytes
                     (list (elf-header (+ elf-base elf-code-offset))

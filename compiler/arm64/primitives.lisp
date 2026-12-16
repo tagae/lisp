@@ -120,38 +120,6 @@
           (load-8 9 9 5)
           (shift-left-immediate 0 9 3))))
 
-(def emit-bytes-set
-  (fn []
-    (list (check-index 3)
-          (check-fixnum 2)
-          (compare-immediate 2 2048)
-          (fail-unless condition-unsigned-below 35)
-          (byte-address)
-          (shift-right-immediate 10 2 3)
-          (store-8 10 9 5)
-          (put-nil 0))))
-
-(def emit-array-get
-  (fn []
-    (list (check-index 4)
-          (add 9 0 1)
-          (load 0 9 5))))
-(def emit-array-set
-  (fn []
-    (list (check-index 4)
-          (add 9 0 1)
-          (store 2 9 5)
-          (put-nil 0))))
-
-; x0 must be a length: a fixnum that is not negative. One of 2^32 or more is out of memory.
-(def check-length
-  (fn []
-    (list (check-fixnum 0)
-          (compare-immediate 0 0)
-          (fail-unless condition-at-least 35)
-          (shift-right-immediate 9 0 35)
-          (fail-unless-zero 9 38))))
-
 ; Allocates an object of x22 bytes, header and padding apart, and writes its header: the address of
 ; the object, not yet tagged, is left in x0.
 (def allocate-bytes
@@ -164,35 +132,68 @@
           (add-immediate 9 9 type)
           (store 9 0 0))))
 
-; New memory is zero, and is never used again, so there is nothing to clear.
+; Goes to `done` if x10 is `nil`, and else gives the first element of the list that it must be in
+; x11, and the rest in x10. Uses x9.
+(def next-element
+  (fn [done]
+    (list (compare-immediate 10 2)
+          (branch-if condition-equal done)
+          (compare-tag 10 1)
+          (fail-unless condition-equal 33)
+          (load 11 10 -1)
+          (load 10 10 7))))
+
+; The bytevector of the parts in a list, each a byte or a bytevector. It goes through them twice: to
+; check them and add up their lengths in x22, and then to copy them.
 (def emit-bytes
   (fn []
-    (list (check-length)
-          (shift-right-immediate 22 0 3)
-          (allocate-bytes 3)
-          (add-immediate 0 0 3))))
-
-; The tagged length is 8 times the number of elements, which is their size.
-(def emit-array
-  (fn []
-    (let [again (label)
+    (let [measure (label)
+          measure-bytes (label)
+          measured (label)
+          copy (label)
+          copy-bytes (label)
+          copy-next (label)
           done (label)]
-      (list (check-length)
-            (move 21 0)
-            (add-immediate 0 21 8)
-            (allocate)
-            (shift-right-immediate 22 21 3)
-            (shift-left-immediate 9 22 8)
-            (add-immediate 9 9 4)
-            (store 9 0 0)
-            (add-immediate 10 0 8)
-            (add 11 10 21)
-            (put-nil 12)
-            again
-            (compare 10 11)
-            (branch-if condition-equal done)
-            (store-moving-after 12 10 8)
-            (branch again)
+      (list (move 21 0)
+            (move 10 0)
+            (raw 22 0)
+            measure
+            (next-element measured)
+            (low-bits 9 11 3)
+            (branch-if-not-zero 9 measure-bytes)
+            (compare-immediate 11 2048)
+            (fail-unless condition-unsigned-below 35)
+            (add-immediate 22 22 1)
+            (branch measure)
+            measure-bytes
+            (check-object 11 3 33)
+            (load 9 11 -3)
+            (shift-right-immediate 9 9 8)
+            (add 22 22 9)
+            (branch measure)
+            measured
+            (allocate-bytes 3)
+            (move 10 21)
+            (add-immediate 12 0 8)
+            copy
+            (next-element done)
+            (low-bits 9 11 3)
+            (branch-if-not-zero 9 copy-bytes)
+            (shift-right-immediate 11 11 3)
+            (store-8 11 12 0)
+            (add-immediate 12 12 1)
+            (branch copy)
+            copy-bytes
+            (load 13 11 -3)
+            (shift-right-immediate 13 13 8)
+            copy-next
+            (branch-if-zero 13 copy)
+            (load-8 14 11 5)
+            (store-8 14 12 0)
+            (add-immediate 11 11 1)
+            (add-immediate 12 12 1)
+            (subtract-immediate 13 13 1)
+            (branch copy-next)
             done
             (add-immediate 0 0 3)))))
 
@@ -218,12 +219,9 @@
     (let [again (label)
           done (label)]
       (list (check-object 0 3 33)
-            (check-fixnum 1)
-            (load-length 10 0)
-            (compare 1 10)
-            (fail-unless condition-unsigned-at-most 35)
             (move 21 0)
-            (shift-right-immediate 22 1 3)
+            (load 22 0 -3)
+            (shift-right-immediate 22 22 8)
             (check-ascii)
             (allocate-bytes 2)
             (add-immediate 10 21 5)
@@ -244,6 +242,21 @@
   (fn []
     (list (check-object 0 1 33)
           (load 0 0 5))))
+
+; The symbol of the name in x0. The runtime's `runtime-intern` gives it with a table of the symbols
+; that has it, which takes the place of the one in the slot.
+(def emit-symbol
+  (fn []
+    (list (move 21 0)
+          (load-global 'runtime-intern)
+          (push 0)
+          (push 21)
+          (load-slot 0 symbols-slot)
+          (push 0)
+          (call-function 2)
+          (load 10 0 7)
+          (store-slot 10 symbols-slot)
+          (load 0 0 -1))))
 
 ; What only compiled code has. What reaches the system or the memory takes the kernel first.
 
@@ -298,7 +311,7 @@
   (fn []
     (list (check-kernel)
           (map check-fixnum '(1 2 3 4 5 6 7))
-          (untag-into (system-call-register) 1)
+          (per-system (untag-into 16 1) (untag-into 8 1))
           (untag-into 0 2)
           (untag-into 1 3)
           (untag-into 2 4)
@@ -332,11 +345,7 @@
           ((identical? name 'bytes) (emit-bytes))
           ((identical? name 'bytes-length) (emit-length 3))
           ((identical? name 'bytes-get) (emit-byte-get 3))
-          ((identical? name 'bytes-set!) (emit-bytes-set))
-          ((identical? name 'array) (emit-array))
-          ((identical? name 'array-length) (emit-length 4))
-          ((identical? name 'array-get) (emit-array-get))
-          ((identical? name 'array-set!) (emit-array-set))
+          ((identical? name 'symbol) (emit-symbol))
           ((identical? name 'symbol-name) (emit-symbol-name))
           ((identical? name 'make-symbol) (list (check-object 0 2 33) (emit-make-symbol)))
           ((identical? name 'address-of) (emit-address-of))

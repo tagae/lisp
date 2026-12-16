@@ -95,16 +95,16 @@
       (check-source-byte source byte)
       byte)))
 
-; The rest of a string, whose bytes so far are in `text`.
+; The rest of a string, whose bytes so far are `text`, the last first.
 (def read-string
   (fn [source at text]
     (let [byte (string-source-byte source at)]
-      (cond ((identical? byte 34) (pair (buffer->string text) (+ at 1)))
+      (cond ((identical? byte 34) (pair (list->string (reverse text)) (+ at 1)))
             ((identical? byte 92)
-             (buffer-push! text (escape-value source (string-source-byte source (+ at 1))))
-             (read-string source (+ at 2) text))
-            (t (buffer-push! text byte)
-               (read-string source (+ at 1) text))))))
+             (read-string source
+                          (+ at 2)
+                          (pair (escape-value source (string-source-byte source (+ at 1))) text)))
+            (t (read-string source (+ at 1) (pair byte text)))))))
 
 (def digit-byte? (fn [byte] (and (>= byte 48) (<= byte 57))))
 
@@ -116,14 +116,11 @@
         (digit-byte? byte)
         (member? byte symbol-punctuation))))
 
-; The rest of a word, whose bytes so far are in `word`.
-(def scan-word
-  (fn [source at word]
+; The position of the first byte from `at` on that is not of a word.
+(def word-end
+  (fn [source at]
     (let [byte (peek source at)]
-      (cond ((and byte (symbol-byte? byte))
-             (buffer-push! word byte)
-             (scan-word source (+ at 1) word))
-            (t (pair (buffer->string word) at))))))
+      (if (and byte (symbol-byte? byte)) (word-end source (+ at 1)) at))))
 
 (def sign-byte? (fn [byte] (or (identical? byte 43) (identical? byte 45))))
 
@@ -182,12 +179,12 @@
 
 (def read-word
   (fn [source at]
-    (let [scanned (scan-word source at (buffer))
-          word (first scanned)]
+    (let [end (word-end source at)
+          word (list->string (range-onto (first source) at end nil))]
       (pair (cond ((looks-like-integer? word) (parse-integer source word))
                   ((string=? word "nil") nil)
                   (t (symbol word)))
-            (rest scanned)))))
+            end))))
 
 ; The form at the position, which is neither a blank, a comment nor the end.
 (def read-form
@@ -196,7 +193,7 @@
       (cond ((identical? byte 40) (read-sequence source (+ at 1) 41 nil))
             ((identical? byte 91) (read-bracketed source (+ at 1)))
             ((identical? byte 39) (read-quoted source (+ at 1)))
-            ((identical? byte 34) (read-string source (+ at 1) (buffer)))
+            ((identical? byte 34) (read-string source (+ at 1) nil))
             ((closing-byte? byte) (unbalanced source))
             ((symbol-byte? byte) (read-word source at))
             ((< 127 byte) (source-error source 10 "non-ASCII byte"))

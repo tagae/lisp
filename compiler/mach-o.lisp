@@ -30,27 +30,27 @@
        (+ (+ (string-length signature-identifier) 1)
           (* 32 (quotient (+ limit (- signature-page 1)) signature-page))))))
 
-; Where everything is, as an array of the offset of the code in the file, its length, the length of
+; Where everything is, as a list of the offset of the code in the file, its length, the length of
 ; __TEXT, the length of the data, the length of __DATA, the offset of __LINKEDIT and the length of
 ; the signature.
 (def mach-o-layout
   (fn [code-offset code-length data-length]
     (let [text (align-up (+ code-offset code-length) mach-o-page)
           data (align-up (if (< 0 data-length) data-length 1) mach-o-page)]
-      (list->array (list code-offset
-                         code-length
-                         text
-                         data-length
-                         data
-                         (+ text data)
-                         (signature-length (+ text data)))))))
-(def code-offset-of (fn [layout] (array-get layout 0)))
-(def code-length-of (fn [layout] (array-get layout 1)))
-(def text-length-of (fn [layout] (array-get layout 2)))
-(def data-length-of (fn [layout] (array-get layout 3)))
-(def data-segment-of (fn [layout] (array-get layout 4)))
-(def linkedit-of (fn [layout] (array-get layout 5)))
-(def signature-length-of (fn [layout] (array-get layout 6)))
+      (list code-offset
+            code-length
+            text
+            data-length
+            data
+            (+ text data)
+            (signature-length (+ text data))))))
+(def code-offset-of (fn [layout] (nth layout 0)))
+(def code-length-of (fn [layout] (nth layout 1)))
+(def text-length-of (fn [layout] (nth layout 2)))
+(def data-length-of (fn [layout] (nth layout 3)))
+(def data-segment-of (fn [layout] (nth layout 4)))
+(def linkedit-of (fn [layout] (nth layout 5)))
+(def signature-length-of (fn [layout] (nth layout 6)))
 
 ; Load commands. Each starts with its kind and its length.
 
@@ -92,7 +92,7 @@
           (little-32 0)
           (little-32 0)
           (little-32 flags)
-          (bytes 12))))
+          (zeros 12))))
 
 (def segments
   (fn [layout]
@@ -131,7 +131,7 @@
           (little-32 linkedit)
           (little-32 0)
           (command 0xB 80) ; LC_DYSYMTAB
-          (bytes 72))))
+          (zeros 72))))
 
 (def load-dylinker
   (fn []
@@ -199,14 +199,8 @@
 
 ; The signature. Its numbers are most significant byte first.
 
-(def big-32
-  (fn [n]
-    (list (bit-and (shift-right n 24) 255)
-          (bit-and (shift-right n 16) 255)
-          (bit-and (shift-right n 8) 255)
-          (bit-and n 255))))
-(def big-64
-  (fn [n] (list (big-32 (shift-right n 32)) (big-32 (bit-and n 0xFFFFFFFF)))))
+(def big-32 (fn [n] (big-32-onto n nil)))
+(def big-64 (fn [n] (list (big-32 (shift-right n 32)) (big-32 n))))
 
 ; One hash for each page of the file from `at` on, the last one maybe short, after those in
 ; `hashes`, which are in reverse order.
@@ -244,7 +238,7 @@
             2 ; which is SHA-256.
             0
             12 ; The size of a page, as a power of two.
-            (bytes 24)
+            (zeros 24)
             (big-64 0) ; __TEXT: where it is in the file,
             (big-64 (text-length-of layout)) ; its length,
             (big-64 1) ; and that it is the main executable's.
@@ -258,7 +252,7 @@
     (let [data (assembly-data assembly)
           commands-length (bytes-length (binary->bytes (load-commands (mach-o-layout 0 0 0))))
           layout (mach-o-layout (align-up (+ 32 commands-length) 16)
-                                (bytes-length (assembly-code assembly))
+                                (assembly-code-length assembly)
                                 (bytes-length data))
           headers (binary->bytes (list (header commands-length) (load-commands layout)))
           code (link assembly

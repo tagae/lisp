@@ -54,7 +54,7 @@ for build; do
 40 cannot write file
 41 write failed
 END
-    for exhaust in exhaust-bytes exhaust-array exhaust-object; do
+    for exhaust in exhaust-bytes exhaust-object; do
         expect 38 'out of memory' $exhaust
     done
 

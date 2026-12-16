@@ -8,14 +8,9 @@
 ; it writes anything.
 ;
 ; The code that it generates is the architecture's, in the directory of its name, which the build
-; chose (see build). Of that directory this file uses `begin-program!`, `generate-top-level`,
-; `emit-start-up`, `emit-main` and `emit-routines`; the writers of executables use `elf-machine`,
-; and `link` uses `reference-bits`.
-
-; The system to compile for, which the code of an architecture may differ on.
-(def target-system (array 1)) ; A cell: `macos` or `linux`.
-(def macos? (fn [] (identical? (array-get target-system 0) 'macos)))
-(def per-system (fn [macos linux] (if (macos?) macos linux)))
+; chose (see build). Of that directory this file uses `generate-top-level`, `emit-start-up`,
+; `emit-main` and `emit-routines`; the writers of executables use `elf-machine`, and `link` uses
+; `reference-bits`.
 
 (def parameter-names '(a b c d e f g h))
 
@@ -34,13 +29,10 @@
 ; The executable, as a bytevector, of the forms of a program, which have passed the checks.
 (def compile-program
   (fn [target forms]
-    (let [program (append (map primitive-definition inline-primitives) forms)]
-      (begin-program! target program)
-      (let [assembly (assemble (list (emit-start-up)
-                                     (map generate-top-level program)
-                                     (emit-main)
-                                     (emit-routines)))]
-        (if (macos?) (mach-o-executable assembly) (elf-executable assembly))))))
+    (let [program (append (map primitive-definition inline-primitives) forms)
+          code (append (map generate-top-level program) (list (emit-main) (emit-routines)))
+          assembly (assemble target (pair (emit-start-up) code))]
+      (if (identical? target 'macos) (mach-o-executable assembly) (elf-executable assembly)))))
 
 ; What reports an error in the program being compiled: a function of its status and its message,
 ; which writes the line and exits with the status that running the program would give.

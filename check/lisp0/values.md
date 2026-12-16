@@ -1,8 +1,8 @@
 Values
 ======
 
-Lisp-0 has pairs, symbols, fixnums, strings, bytevectors, arrays, functions and `nil`, and these are
-the primitives that make them and take them apart.
+Lisp-0 has pairs, symbols, fixnums, strings, bytevectors, functions and `nil`, and these are the
+primitives that make them and take them apart. No primitive changes a value.
 
 `identical?` is the only equality. An object on the heap is identical to itself alone, so two with
 the same contents are two. Symbols are interned, and a fixnum and `nil` are identical to their
@@ -131,47 +131,33 @@ A string is a sequence of ASCII bytes, indexed from 0. An escape in a literal is
 Bytevectors
 -----------
 
-`(bytes n)` is a new bytevector of `n` zero bytes. `bytes-set!` writes a byte, from 0 to 255, and is
-`nil`.
+`(bytes parts)` is a new bytevector of the parts in a list, each a byte, from 0 to 255, or a
+bytevector, whose bytes it takes.
 
 ```lisp
-(def b (bytes 3))
-(bytes-length b)            ; => 3
-(bytes-get b 2)             ; => 0
-(bytes-set! b 0 65)         ; => nil
+(def b (bytes '(65 0 255)))
+(bytes-length b)                    ; => 3
+(bytes-get b 0)                     ; => 65
+(bytes-get b 2)                     ; => 255
+(bytes-length (bytes nil))          ; => 0
+(identical? (bytes (list b)) b)     ; => nil
 
-(bytes-set! b 1 0)
-(bytes-set! b 2 255)
-(bytes-get b 0)             ; => 65
-(bytes-get b 2)             ; => 255
+(let [joined (bytes (list b 1 (bytes nil) b))]
+  (list (bytes-length joined) (bytes-get joined 2) (bytes-get joined 3) (bytes-get joined 4)))
+; => (7 255 1 65)
 ```
 
-`(bytes->string b n)` is a new string with a copy of the first `n` bytes of `b`, which are ASCII:
-the string does not follow what `b` becomes, and a string can hold a zero byte.
+`(bytes->string b)` is a new string of the bytes of `b`, which are ASCII. A string can hold a zero
+byte.
 
 ```lisp
-(string-length (bytes->string b 0))                     ; => 0
-(identical? (bytes->string b 1) (bytes->string b 1))    ; => nil
+(def ascii (bytes '(65 0)))
+(string-length (bytes->string (bytes nil)))                 ; => 0
+(identical? (bytes->string ascii) (bytes->string ascii))    ; => nil
 
-(let [s (bytes->string b 2)]
-  (bytes-set! b 0 66)
+(let [s (bytes->string ascii)]
   (list (string-length s) (string-byte s 0) (string-byte s 1)))
 ; => (2 65 0)
-```
-
-
-Arrays
--------
-
-`(array n)` is a new array of `n` elements, all `nil`. `array-set!` is `nil`.
-
-```lisp
-(def v (array 3))
-(array-length v)                ; => 3
-(array-get v 2)                 ; => nil
-(array-set! v 2 v)              ; => nil
-(identical? (array-get v 2) v)  ; => t
-(array-length (array 0))        ; => 0
 ```
 
 
@@ -183,16 +169,13 @@ the name of a symbol: always the same string, never one that another expression 
 named `"nil"` is a symbol, not `nil`.
 
 ```lisp
-(def abc (bytes 3))
-(bytes-set! abc 0 97)
-(bytes-set! abc 1 98)
-(bytes-set! abc 2 99)
-(symbol (bytes->string abc 3))                      ; => abc
+(def abc (bytes '(97 98 99)))
+(symbol (bytes->string abc))                        ; => abc
 
 (identical? (symbol-name 'abc) (symbol-name 'abc))  ; => t
 (string-length (symbol-name 'abc))                  ; => 3
 
-(let [name (bytes->string abc 2)]
+(let [name (bytes->string (bytes '(97 98)))]
   (identical? (symbol-name (symbol name)) name))    ; => nil
 
 (symbol? (symbol "nil"))                            ; => t

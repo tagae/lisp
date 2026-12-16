@@ -22,24 +22,19 @@
 (def runtime-cannot-write (fn [kernel] (runtime-fail kernel 40 "error: cannot write file\n")))
 (def runtime-out-of-range (fn [kernel] (runtime-fail kernel 35 "error: value out of range\n")))
 
-; Symbols. The table has every symbol, by its name.
+; Symbols.
 
-(def runtime-symbols (table))
-
-; The symbol holds a copy of the name, which only `symbol-name` gives.
-(def runtime-new-symbol
-  (fn [name]
-    (let [copy (bytes->string (string->bytes name) (string-length name))
-          new (make-symbol copy)]
-      (table-set! runtime-symbols copy new)
-      new)))
-
-(def symbol
-  (fn [name]
-    (or (table-get runtime-symbols name) (runtime-new-symbol name))))
-
-; `t` exists from the start.
-(table-set! runtime-symbols (symbol-name t) t)
+; The symbol of the name, and a table that has it with all those in `symbols`, as a pair. The tables
+; are by name, and `nil` stands for the first one: `t` exists from the start. `symbol` is emitted as
+; a call of this that keeps the table, so nothing here can evaluate a quoted symbol.
+(def runtime-intern
+  (fn [name symbols]
+    (let [known (or symbols (table-with nil (symbol-name t) t))
+          found (table-get known name)]
+      (if found
+          (pair found known)
+          (let [new (make-symbol (bytes->string (string->bytes name)))]
+            (pair new (table-with known (symbol-name new) new)))))))
 
 ; Exit and output.
 
@@ -77,20 +72,21 @@
 (def runtime-path
   (fn [name]
     (if (not (runtime-holds-nul? name 0))
-        (let [path (bytes (+ (string-length name) 1))]
-          (string-copy! name path 0)
-          path))))
+        (bytes (list (string->bytes name) 0)))))
 
+; The system writes what it reads into a bytevector, which nothing else has until then.
 (def runtime-read-from
-  (fn [kernel descriptor data chunk]
-    (let [count (syscall kernel runtime-read-call descriptor (runtime-bytes-address chunk)
-                         (bytes-length chunk) 0 0 0)]
+  (fn [kernel descriptor parts]
+    (let [size 4096
+          chunk (zeros size)
+          address (runtime-bytes-address chunk)
+          count (syscall kernel runtime-read-call descriptor address size 0 0 0)]
       (cond ((< count 0) (runtime-cannot-read kernel))
             ((identical? count 0)
              (syscall kernel runtime-close-call descriptor 0 0 0 0 0)
-             (buffer->bytes data))
-            (t (buffer-add-prefix! data chunk count)
-               (runtime-read-from kernel descriptor data chunk))))))
+             (bytes (reverse parts)))
+            (t (let [part (if (< count size) (bytes (range-onto chunk 0 count nil)) chunk)]
+                 (runtime-read-from kernel descriptor (pair part parts))))))))
 
 (def read-file
   (fn [kernel name]
@@ -98,7 +94,7 @@
       (if (not path) (runtime-cannot-read kernel))
       (let [descriptor (runtime-open kernel (runtime-bytes-address path) 0 0)]
         (if (< descriptor 0) (runtime-cannot-read kernel))
-        (runtime-read-from kernel descriptor (buffer) (bytes 65536))))))
+        (runtime-read-from kernel descriptor nil)))))
 
 ; The file is created with mode 0755, so that an executable can be run.
 (def runtime-write-to
@@ -133,18 +129,19 @@
         length
         (runtime-argument-length kernel address (+ length 1)))))
 
-(def runtime-copy-argument
-  (fn [kernel address text i]
-    (if (< i (bytes-length text))
-        (let [byte (load-byte kernel (+ address i))]
+; The first `count` bytes at the address, as a list, followed by `tail`.
+(def runtime-argument-onto
+  (fn [kernel address count tail]
+    (if (< 0 count)
+        (let [byte (load-byte kernel (+ address (- count 1)))]
           (if (< 127 byte) (runtime-fail kernel 10 "error: non-ASCII byte\n"))
-          (bytes-set! text i byte)
-          (runtime-copy-argument kernel address text (+ i 1)))
-        (bytes->string text (bytes-length text)))))
+          (runtime-argument-onto kernel address (- count 1) (pair byte tail)))
+        tail)))
 
 (def runtime-argument-string
   (fn [kernel address]
-    (runtime-copy-argument kernel address (bytes (runtime-argument-length kernel address 0)) 0)))
+    (let [length (runtime-argument-length kernel address 0)]
+      (list->string (runtime-argument-onto kernel address length nil)))))
 
 (def runtime-dashes?
   (fn [kernel address]

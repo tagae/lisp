@@ -17,23 +17,15 @@
     (identical? 2) (symbol? 1) (integer? 1)
     (+ 2) (- 2) (* 2) (quotient 2) (< 2)
     (bit-and 2) (bit-or 2) (shift-left 2) (shift-right 2)
-    (string-length 1) (string-byte 2) (bytes->string 2)
-    (bytes 1) (bytes-length 1) (bytes-get 2) (bytes-set! 3)
-    (array 1) (array-length 1) (array-get 2) (array-set! 3)
-    (symbol-name 1)
+    (string-length 1) (string-byte 2) (bytes->string 1)
+    (bytes 1) (bytes-length 1) (bytes-get 2)
+    (symbol 1) (symbol-name 1)
     (address-of 1) (make-symbol 1)
     (syscall 8) (load-word 2) (load-byte 2) (argument-count 1) (argument-vector 1)))
 
 ; The primitives that the runtime defines as functions. It defines each once, like any global, so
 ; that a program's definition of one is a second definition.
-(def runtime-primitives '(symbol read-file write-file write exit))
-
-; The entry of the name in a list of (name arity), or `nil`.
-(def entry-of
-  (fn [name entries]
-    (cond ((not entries) nil)
-          ((identical? name (first (first entries))) (first entries))
-          (t (entry-of name (rest entries))))))
+(def runtime-primitives '(read-file write-file write exit))
 
 ; `set!` has no meaning in Lisp-0, and is kept for the later languages.
 (def reserved?

@@ -237,7 +237,7 @@ d' '' -- a 'b c' '' -- d
 run 10 '' 'error: non-ASCII byte' -- "$(printf '\303\251')"
 
 begin 'stdout closed'
-source_file closed "$(program_of '(write kernel 1 (bytes 1))')"
+source_file closed "$(program_of "(write kernel 1 (bytes '(0)))")"
 build "$work/closed.lisp"
 chmod +x "$work/program"
 status=0
@@ -257,12 +257,5 @@ source_file syscall "$(program_of '
 build "$work/syscall.lisp"
 chmod +x "$work/program"
 run 7 '' ''
-
-# A program that fills the heap.
-begin 'a program that fills the heap'
-source_file fill '(def fill (fn [] (bytes 100000000) (fill))) (fill)'
-build "$work/fill.lisp"
-chmod +x "$work/program"
-run 38 '' 'error: out of memory'
 
 [ -z "$failed" ]

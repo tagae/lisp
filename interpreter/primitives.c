@@ -186,7 +186,7 @@ static value primitive_shift_right(const value *x) {
     return shift_signed(x[0], count) & ~TAG_MASK;
 }
 
-/* Strings, bytevectors and arrays. */
+/* Strings and bytevectors. */
 
 /* The index x into an object of this type, `object` being checked first. */
 static uint64_t check_index(value object, enum type type, value x) {
@@ -213,7 +213,7 @@ static value primitive_bytes_to_string(const value *x) {
     value string;
 
     check_type(x[0], TYPE_BYTES);
-    length = check_below(x[1], object_length(x[0]) + 1, ERROR_VALUE_RANGE);
+    length = object_length(x[0]);
     for (i = 0; i < length; i++) {
         if (object_bytes(x[0])[i] > 127) {
             fail(ERROR_VALUE_RANGE);
@@ -224,11 +224,39 @@ static value primitive_bytes_to_string(const value *x) {
     return string;
 }
 
-/* No object is anywhere near as long as the largest fixnum: the heap refuses first. */
-static uint64_t check_length(value x) { return check_below(x, UINT64_MAX, ERROR_VALUE_RANGE); }
+/* The bytes that a part of a bytevector to make stands for: one, or those of a bytevector. */
+static uint64_t part_length(value part) {
+    if (is_fixnum(part)) {
+        check_below(part, 256, ERROR_VALUE_RANGE);
+        return 1;
+    }
+    check_type(part, TYPE_BYTES);
+    return object_length(part);
+}
 
 static value primitive_bytes(const value *x) {
-    return make_byte_object(TYPE_BYTES, check_length(x[0]));
+    uint64_t length = 0;
+    unsigned char *end;
+    value parts;
+    value bytes;
+
+    for (parts = x[0]; parts != NIL; parts = pair_rest(parts)) {
+        check_list_operand(parts);
+        length += part_length(pair_first(parts));
+    }
+    bytes = make_byte_object(TYPE_BYTES, length);
+    end = object_bytes(bytes);
+    for (parts = x[0]; parts != NIL; parts = pair_rest(parts)) {
+        value part = pair_first(parts);
+
+        if (is_fixnum(part)) {
+            *end++ = (unsigned char)(part >> 3);
+        } else {
+            memcpy(end, object_bytes(part), (size_t)object_length(part));
+            end += object_length(part);
+        }
+    }
+    return bytes;
 }
 
 static value primitive_bytes_length(const value *x) { return length_of(x[0], TYPE_BYTES); }
@@ -237,30 +265,6 @@ static value primitive_bytes_get(const value *x) {
     uint64_t i = check_index(x[0], TYPE_BYTES, x[1]);
 
     return make_fixnum(object_bytes(x[0])[i]);
-}
-
-static value primitive_bytes_set(const value *x) {
-    uint64_t i = check_index(x[0], TYPE_BYTES, x[1]);
-
-    object_bytes(x[0])[i] = (unsigned char)check_below(x[2], 256, ERROR_VALUE_RANGE);
-    return NIL;
-}
-
-static value primitive_array(const value *x) { return make_array(check_length(x[0])); }
-
-static value primitive_array_length(const value *x) { return length_of(x[0], TYPE_ARRAY); }
-
-static value primitive_array_get(const value *x) {
-    uint64_t i = check_index(x[0], TYPE_ARRAY, x[1]);
-
-    return object_words(x[0])[i];
-}
-
-static value primitive_array_set(const value *x) {
-    uint64_t i = check_index(x[0], TYPE_ARRAY, x[1]);
-
-    object_words(x[0])[i] = x[2];
-    return NIL;
 }
 
 /* Symbols. */
@@ -298,15 +302,10 @@ static const struct {
     {"shift-right", 2, primitive_shift_right},
     {"string-length", 1, primitive_string_length},
     {"string-byte", 2, primitive_string_byte},
-    {"bytes->string", 2, primitive_bytes_to_string},
+    {"bytes->string", 1, primitive_bytes_to_string},
     {"bytes", 1, primitive_bytes},
     {"bytes-length", 1, primitive_bytes_length},
     {"bytes-get", 2, primitive_bytes_get},
-    {"bytes-set!", 3, primitive_bytes_set},
-    {"array", 1, primitive_array},
-    {"array-length", 1, primitive_array_length},
-    {"array-get", 2, primitive_array_get},
-    {"array-set!", 3, primitive_array_set},
     {"symbol", 1, primitive_symbol},
     {"symbol-name", 1, primitive_symbol_name},
 };

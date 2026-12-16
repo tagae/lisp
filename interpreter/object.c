@@ -47,17 +47,6 @@ value make_byte_object(enum type type, uint64_t length) {
     return make_object(type, length, length / 8 + (length % 8 != 0));
 }
 
-value make_array(uint64_t length) {
-    value array = make_object(TYPE_ARRAY, length, length);
-    value *elements = object_words(array);
-    uint64_t i;
-
-    for (i = 0; i < length; i++) {
-        elements[i] = NIL;
-    }
-    return array;
-}
-
 uint64_t object_length(value object) { return words_of(object)[0] >> 8; }
 
 value *object_words(value object) { return words_of(object) + 1; }

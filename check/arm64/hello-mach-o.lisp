@@ -33,4 +33,4 @@
 
 (def main
   (fn [kernel arguments]
-    (write-file kernel (first arguments) (mach-o-executable (assemble program)))))
+    (write-file kernel (first arguments) (mach-o-executable (assemble 'macos (list program))))))

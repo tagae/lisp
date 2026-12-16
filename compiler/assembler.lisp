@@ -11,11 +11,12 @@
 ; - a reference: an instruction that refers to a label, `(kind label word)`, where the word has the
 ;   field for the label zero
 ; - data, `(data label alignment bytes)`, which goes to the data wherever it is in the code
+; - two fragments, `(per-system macos linux)`, of which the system to assemble for takes one
 ;
-; The function of an instruction gives its fragment and changes nothing, so code is put together
-; with `list`. `assemble` lays the code and the data out, and `link` fills in the references once
-; their addresses are known. Code reaches data relative to its own address, so it runs wherever it
-; is loaded, as long as the data keeps its distance from it.
+; Nothing here changes anything. The function of an instruction gives its fragment, so code is put
+; together with `list`. `assemble` lays the code and the data out, which gives the places of the
+; labels, and `link` makes the bytes once the addresses are known. Code reaches data relative to its
+; own address, so it runs wherever it is loaded, as long as the data keeps its distance from it.
 ;
 ; No full 64-bit word is ever formed as one fixnum.
 
@@ -26,51 +27,40 @@
 ; Bytes as values. A binary is `nil`, which is nothing, a byte, a bytevector, or a list of
 ; binaries, which follow each other.
 
-(def add-binary!
-  (fn [buffer binary]
-    (cond ((not binary) nil)
-          ((integer? binary) (buffer-push! buffer binary))
-          ((pair? binary)
-           (add-binary! buffer (first binary))
-           (add-binary! buffer (rest binary)))
-          (t (buffer-add-bytes! buffer binary)))))
-
-(def binary->bytes
-  (fn [binary]
-    (let [all (buffer)]
-      (add-binary! all binary)
-      (buffer->bytes all))))
+; The parts of the binary, the last first, in front of `parts`.
+(def binary-parts
+  (fn [binary parts]
+    (cond ((not binary) parts)
+          ((pair? binary) (binary-parts (rest binary) (binary-parts (first binary) parts)))
+          (t (pair binary parts)))))
+(def binary->bytes (fn [binary] (bytes (reverse (binary-parts binary nil)))))
 
 ; The bytevector, followed by zeros up to `length` bytes.
 (def padded
-  (fn [content length] (list content (bytes (- length (bytes-length content))))))
+  (fn [content length]
+    (if (< length (bytes-length content)) (panic "there is no room for the bytes"))
+    (list content (zeros (- length (bytes-length content))))))
 
 ; Numbers, least significant byte first.
 (def little-16 (fn [n] (list (bit-and n 255) (bit-and (shift-right n 8) 255))))
-(def little-32 (fn [n] (list (little-16 n) (little-16 (shift-right n 16)))))
+(def little-32-onto
+  (fn [n tail]
+    (pair (bit-and n 255)
+          (pair (bit-and (shift-right n 8) 255)
+                (pair (bit-and (shift-right n 16) 255)
+                      (pair (bit-and (shift-right n 24) 255) tail))))))
+(def little-32 (fn [n] (little-32-onto n nil)))
 (def little-64 (fn [n] (list (little-32 n) (little-32 (shift-right n 32)))))
 
 (def align-up (fn [n alignment] (* (quotient (+ n (- alignment 1)) alignment) alignment)))
 
-; The 32-bit number at `at` in a bytevector.
-(def read-32
-  (fn [bytes at]
-    (bit-or (bit-or (bytes-get bytes at)
-                    (shift-left (bytes-get bytes (+ at 1)) 8))
-            (bit-or (shift-left (bytes-get bytes (+ at 2)) 16)
-                    (shift-left (bytes-get bytes (+ at 3)) 24)))))
-(def patch-32!
-  (fn [bytes at n]
-    (bytes-set! bytes at (bit-and n 255))
-    (bytes-set! bytes (+ at 1) (bit-and (shift-right n 8) 255))
-    (bytes-set! bytes (+ at 2) (bit-and (shift-right n 16) 255))
-    (bytes-set! bytes (+ at 3) (bit-and (shift-right n 24) 255))))
-
 ; Labels and data.
 
-; An array of `code` or `data`, and the offset there. Both are `nil` until the code that holds the
-; label is assembled, which places it once and for all.
-(def label (fn [] (array 2)))
+; A label is an object of its own, told from all others by its identity, for a place that only one
+; top-level form refers to. What any form can refer to has a name as its label: a symbol is the slot
+; of the global of that name, and a string is a place of the compiler's, with a space in it, so that
+; it is the name of no symbol.
+(def label (fn [] (list 'label)))
 
 (def data (fn [label alignment bytes] (list 'data label alignment bytes)))
 
@@ -82,6 +72,8 @@
 
 ; The `kind` of a reference is the architecture's: `reference-bits` says what each is for.
 (def reference (fn [kind label word] (list kind label word)))
+
+(def per-system (fn [macos linux] (list 'per-system macos linux)))
 
 ; The operand, which must fit in an unsigned field of so many bits.
 (def field
@@ -100,88 +92,141 @@
 
 ; Assembling.
 
-(def place!
-  (fn [label section offset]
-    (if (array-get label 0) (panic "a label is placed twice"))
-    (array-set! label 0 section)
-    (array-set! label 1 offset)))
+; Assembling goes through the forms, and for each gives a layout: a list of
+;
+; - the code of the form, as its words and references, the last first
+; - the length of the code up to the end of the form
+; - the parts of all the data so far, the last first
+; - the length of the data
+; - the places of the labels in the form, each as (label section . offset)
+; - the places of the names so far, as a table
+;
+; where a section is `code` or `data`.
 
-(def lay-out-data!
-  (fn [label alignment content data]
-    (let [end (buffer-length data)]
-      (buffer-add-bytes! data (bytes (- (align-up end alignment) end)))
-      (place! label 'data (buffer-length data))
-      (buffer-add-bytes! data content))))
+(def label-name (fn [label] (if (symbol? label) (symbol-name label) label)))
 
-; Appends an instruction to the code. There are too many to make a binary of each.
-(def emit-32!
-  (fn [code word]
-    (buffer-push! code (bit-and word 255))
-    (buffer-push! code (bit-and (shift-right word 8) 255))
-    (buffer-push! code (bit-and (shift-right word 16) 255))
-    (buffer-push! code (bit-and (shift-right word 24) 255))))
+(def place-of
+  (fn [label places names]
+    (if (pair? label)
+        (rest (entry-of label places))
+        (table-get names (label-name label)))))
 
-; Lays out a fragment at the end of the code and of the data, and gives the references that it
-; holds, each with its offset in the code, in front of those in `references`.
+; `layout` is what is after the code in a layout, with the label at this place.
+(def with-place
+  (fn [layout label section offset]
+    (let [size (second layout)
+          places (third layout)
+          names (nth layout 3)
+          place (pair section offset)]
+      (if (place-of label places names) (panic "a label is placed twice"))
+      (if (pair? label)
+          (list (first layout) size (pair (pair label place) places) names)
+          (list (first layout) size places (table-with names (label-name label) place))))))
+
+(def with-data
+  (fn [layout label alignment content]
+    (let [end (second layout)
+          start (align-up end alignment)
+          parts (pair content (pair (zeros (- start end)) (first layout)))]
+      (with-place (list parts (+ start (bytes-length content)) (third layout) (nth layout 3))
+                  label
+                  'data
+                  start))))
+
+; The layout of the fragments, and then of those in each list of `pending`, after `code`, which is
+; `offset` bytes from the start of all the code.
 (def lay-out
-  (fn [fragment code data references]
-    (cond ((not fragment) references)
-          ((integer? fragment) (emit-32! code fragment) references)
-          ((not (pair? fragment))
-           (place! fragment 'code (buffer-length code))
-           references)
-          ((identical? (first fragment) 'data)
-           (lay-out-data! (second fragment) (third fragment) (third (rest fragment)) data)
-           references)
-          ((symbol? (first fragment))
-           (let [offset (buffer-length code)]
-             (emit-32! code (third fragment))
-             (pair (pair offset fragment) references)))
-          (t (lay-out-all fragment code data references)))))
-(def lay-out-all
-  (fn [fragments code data references]
-    (if fragments
-        (lay-out-all (rest fragments) code data (lay-out (first fragments) code data references))
-        references)))
+  (fn [fragments pending system code offset layout]
+    (let [fragment (first fragments)
+          left (rest fragments)
+          kind (if (pair? fragment) (first fragment))]
+      (cond ((not fragments)
+             (if pending
+                 (lay-out (first pending) (rest pending) system code offset layout)
+                 (pair code (pair offset layout))))
+            ((not fragment) (lay-out left pending system code offset layout))
+            ((integer? fragment)
+             (lay-out left pending system (pair fragment code) (+ offset 4) layout))
+            ((or (not (pair? fragment)) (identical? kind 'label))
+             (lay-out left pending system code offset
+                      (with-place layout fragment 'code offset)))
+            ((identical? kind 'data)
+             (lay-out left pending system code offset
+                      (with-data layout (second fragment) (third fragment) (nth fragment 3))))
+            ((identical? kind 'per-system)
+             (lay-out (list (if (identical? system 'macos) (second fragment) (third fragment)))
+                      (pair left pending)
+                      system code offset layout))
+            ((symbol? kind)
+             (lay-out left pending system (pair fragment code) (+ offset 4) layout))
+            (t (lay-out fragment (pair left pending) system code offset layout))))))
 
-; The assembly of a fragment: its code and its data, as bytevectors, and the references in the code.
-; It places the labels of the fragment, which can therefore be assembled only once.
+; The layouts of the forms, the last first, in front of those in `layouts`.
+(def lay-out-forms
+  (fn [forms system layouts]
+    (if forms
+        (let [before (first layouts)
+              layout (list (third before) (nth before 3) nil (nth before 5))]
+          (lay-out-forms (rest forms)
+                         system
+                         (pair (lay-out (list (first forms)) nil system nil (second before) layout)
+                               layouts)))
+        layouts)))
+
+; The assembly, for the system, of a program as a list of top-level forms, each a fragment: the
+; layouts of the forms, the last first, and the data as a bytevector.
 (def assemble
-  (fn [fragment]
-    (let [code (buffer)
-          data (buffer)
-          references (lay-out fragment code data nil)]
-      (list (buffer->bytes code) (buffer->bytes data) references))))
-(def assembly-code (fn [assembly] (first assembly)))
-(def assembly-data (fn [assembly] (second assembly)))
+  (fn [system forms]
+    (let [layouts (lay-out-forms forms system '((nil 0 nil 0 nil nil)))]
+      (pair layouts (bytes (reverse (third (first layouts))))))))
+(def assembly-code-length (fn [assembly] (second (first (first assembly)))))
+(def assembly-data (fn [assembly] (rest assembly)))
 
 ; Linking.
 
-(def label-address
-  (fn [label code-address data-address]
-    (cond ((identical? (array-get label 0) 'code) (+ code-address (array-get label 1)))
-          ((identical? (array-get label 0) 'data) (+ data-address (array-get label 1)))
-          (t (panic "a label is not placed")))))
+; The place that a symbol has when the program never defines the global: a slot of no value.
+(def unbound-slot "unbound slot")
 
-; Each reference is its offset, its kind, its label and its word. What to add to the word is the
+(def place-to-link
+  (fn [label places names]
+    (or (place-of label places names)
+        (if (symbol? label) (place-of unbound-slot places names))
+        (panic "a label is not placed"))))
+
+; The word of an instruction at this address. What a reference adds to its word is the
 ; architecture's `reference-bits`.
-(def link-references!
-  (fn [code references code-address data-address]
-    (if references
-        (let [offset (first (first references))
-              kind (second (first references))
-              target (label-address (third (first references)) code-address data-address)]
-          (patch-32! code
-                     offset
-                     (+ (read-32 code offset)
-                        (reference-bits kind (+ code-address offset) target)))
-          (link-references! code (rest references) code-address data-address)))))
+(def linked-word
+  (fn [instruction at places names code-address data-address]
+    (if (integer? instruction)
+        instruction
+        (let [place (place-to-link (second instruction) places names)
+              section (if (identical? (first place) 'code) code-address data-address)]
+          (+ (third instruction)
+             (reference-bits (first instruction) at (+ section (rest place))))))))
 
-; The code of the assembly, with its references filled in, for code and data loaded at these
-; addresses.
+; The bytes of the code of a form, the last first, up to `end` in all the code.
+(def link-code
+  (fn [code end places names code-address data-address tail]
+    (if code
+        (let [at (- end 4)
+              word (linked-word (first code) (+ code-address at) places names
+                                code-address data-address)]
+          (link-code (rest code) at places names code-address data-address
+                     (little-32-onto word tail)))
+        tail)))
+(def link-forms
+  (fn [layouts names code-address data-address tail]
+    (if layouts
+        (let [layout (first layouts)]
+          (link-forms (rest layouts) names code-address data-address
+                      (link-code (first layout) (second layout) (nth layout 4) names
+                                 code-address data-address tail)))
+        tail)))
+
+; The code of the assembly, as a bytevector, with its references filled in, for code and data loaded
+; at these addresses.
 (def link
   (fn [assembly code-address data-address]
-    (let [code (bytes (bytes-length (assembly-code assembly)))]
-      (bytes-copy! (assembly-code assembly) code 0 (bytes-length code))
-      (link-references! code (third assembly) code-address data-address)
-      code)))
+    (let [layouts (first assembly)
+          names (nth (first layouts) 5)]
+      (bytes (link-forms layouts names code-address data-address nil)))))

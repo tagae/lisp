@@ -30,23 +30,11 @@
 ; A function is a header of type 5 whose length is the number of captured values, the address of its
 ; code, and the captured values, which are copies: local variables never change.
 
-; A compiler run compiles one program. Before it generates anything, it gives each global that the
-; program defines a slot in the data, by name, here. A global that the program never defines has the
-; slot that no definition fills.
-(def global-slots (table))
-(def unbound-slot (label))
-(def truth-slot (label)) ; Holds the symbol `t`.
-(def allocate-routine (label))
-
-(def define-slots!
-  (fn [forms]
-    (cond (forms
-           (if (and (pair? (first forms)) (identical? (first (first forms)) 'def))
-               (table-set! global-slots (symbol-name (second (first forms))) (label)))
-           (define-slots! (rest forms))))))
-
-(def global-slot
-  (fn [name] (or (table-get global-slots (symbol-name name)) unbound-slot)))
+; The names of places that all the code shares. A global of the program has its name as that of its
+; slot in the data, and one that the program never defines has the slot that no definition fills.
+(def truth-slot "truth slot") ; Holds the symbol `t`.
+(def symbols-slot "symbols slot") ; Holds the table of the symbols, which only `symbol` reaches.
+(def allocate-routine "allocate routine")
 
 ; Data. What is in the data holds no address: the executable can be loaded anywhere.
 
@@ -66,7 +54,6 @@
 (def drop
   (fn [count] (if (< 0 count) (add-immediate 28 28 (* 8 count)))))
 
-(def error-label (fn [status] (rest (entry-of status error-labels))))
 ; The error is far away, so a branch to it goes over an unconditional one.
 (def fail-unless
   (fn [condition status]
@@ -214,11 +201,6 @@
 ; the n-th captured value.
 (def binding
   (fn [name kind n] (pair name (pair kind n))))
-(def lookup
-  (fn [name environment]
-    (cond ((not environment) nil)
-          ((identical? (first (first environment)) name) (first environment))
-          (t (lookup name (rest environment))))))
 
 (def load-frame
   (fn [words]
@@ -237,7 +219,7 @@
 
 (def load-global
   (fn [name]
-    (list (load-slot 0 (global-slot name))
+    (list (load-slot 0 name)
           (compare-immediate 0 4)
           (fail-unless condition-not-equal 30))))
 
@@ -245,7 +227,7 @@
   (fn [name environment]
     (if (identical? name 't)
         (load-slot 0 truth-slot)
-        (let [found (lookup name environment)]
+        (let [found (entry-of name environment)]
           (cond ((not found) (load-global name))
                 ((identical? (first (rest found)) 'frame) (load-frame (rest (rest found))))
                 (t (load-captured (rest (rest found)))))))))
@@ -261,7 +243,7 @@
 (def free-in
   (fn [x bound environment found]
     (cond ((symbol? x)
-           (if (and (lookup x environment) (not (member? x bound)) (not (member? x found)))
+           (if (and (entry-of x environment) (not (member? x bound)) (not (member? x found)))
                (pair x found)
                found))
           ((not (pair? x)) found)
@@ -437,12 +419,11 @@
 ; The slot of a global is in the data at its definition.
 (def generate-definition
   (fn [operands environment depth tail]
-    (let [slot (global-slot (first operands))]
-      (list (data-word slot 4)
-            (generate (second operands) environment depth nil)
-            (store-slot 0 slot)
-            (put-nil 0)
-            (finish tail)))))
+    (list (data-word (first operands) 4)
+          (generate (second operands) environment depth nil)
+          (store-slot 0 (first operands))
+          (put-nil 0)
+          (finish tail))))
 
 ; Functions.
 
@@ -560,7 +541,7 @@
 (def inline-entry
   (fn [head environment]
     (and (symbol? head)
-         (not (lookup head environment))
+         (not (entry-of head environment))
          (entry-of head inline-primitives))))
 
 (def generate-inline
@@ -607,11 +588,8 @@
 (def build-datum
   (fn [datum]
     (cond ((symbol? datum)
-           (list (load-global 'symbol)
-                 (push 0)
-                 (static-string (symbol-name datum))
-                 (push 0)
-                 (call-function 1)))
+           (list (static-string (symbol-name datum))
+                 (emit-primitive 'symbol)))
           ((pair? datum)
            (list (build-elements datum)
                  (put-nil 0)
