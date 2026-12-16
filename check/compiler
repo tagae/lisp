@@ -3,8 +3,8 @@
 # Checks the compiler, with every build of the interpreter that it is given.
 #
 # - Each build must make the same compiler, lc1, with fixnum overflow checked and within a budget
-#   of memory, for each architecture and each of the systems that it has. Nothing is freed while lc1
-#   is made, so the compiler must not outgrow its budget.
+#   of memory, for each architecture and system. Nothing is freed while lc1 is made, so the compiler
+#   must not outgrow its budget.
 # - lc1 compiles itself into lc2, and lc2 into lc3, elsewhere and with another environment. All
 #   three must be the same.
 # - The examples of the specifications in check/lisp0 (see check/examples), programs and errors must
@@ -61,7 +61,6 @@ budget=33554432
 for directory in compiler/*/; do
     arch=$(basename "$directory")
     for system in macos linux; do
-        [ -f "compiler/$arch/runtime-$system.lisp" ] || continue
         count=0
         for interpreter; do
             count=$((count + 1))

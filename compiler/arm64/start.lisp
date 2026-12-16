@@ -41,6 +41,16 @@
 (def write-call (fn [] (system-call 4 64)))
 (def exit-call (fn [] (system-call 1 94)))
 
+; The constants that the runtime is written with, each with its value on macOS and on Linux.
+(def system-constants
+  '((runtime-read-call 3 63)
+    (runtime-write-call 4 64)
+    (runtime-close-call 6 57)
+    (runtime-exit-call 1 94)
+    (runtime-open-call 463 56) ; `openat`: arm64 Linux has no `open`.
+    (runtime-working-directory -2 -100) ; What `openat` takes for it.
+    (runtime-write-flags 0x601 0x241))) ; To write, creating the file or emptying it.
+
 ; Reserves `size` bytes of addresses that cannot be used yet, and leaves their start in x0.
 (def reserve
   (fn [size]

@@ -1,6 +1,7 @@
 ; The runtime: the primitives that compiled code does not have inline, written in Lisp-0 with those
 ; that only compiled code has. The interpreter has them in C, and never loads this file. It comes
-; after the prelude and the part that is the system's.
+; after the prelude, and is the same for every system: what differs is in constants, which the
+; compiler defines (see `system-constants` in arm64/start.lisp).
 ;
 ; Each succeeds completely or reports an error and exits, with the same message and status as the
 ; interpreter gives, and checks its operands in the same order. `kernel` is what the system and the
@@ -61,6 +62,10 @@
         (runtime-fail kernel 41 "error: write failed\n"))))
 
 ; Files.
+
+(def runtime-open
+  (fn [kernel path flags mode]
+    (syscall kernel runtime-open-call runtime-working-directory path flags mode 0 0)))
 
 (def runtime-holds-nul?
   (fn [name i]

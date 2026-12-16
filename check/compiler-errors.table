@@ -46,6 +46,7 @@
 19 (def write 1)
 19 (def symbol 1)
 19 (def syscall 1)
+19 (def runtime-read-call 1)
 19 (def print 1)
 32 (syscall kernel 1)
 33 (syscall 1 1 1 0 0 0 0 0)

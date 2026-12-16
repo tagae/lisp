@@ -12,9 +12,8 @@
 # gives another: the interpreter makes a compiler for any architecture, but a compiler that was made
 # already can only be asked for its own.
 #
-# Every program starts with the prelude and the runtime of the system, which come before its own
-# sources. The runtime of a system is the architecture's, since its system calls are. The output is
-# not made executable.
+# Every program starts with the prelude and the runtime, which come before its own sources. The
+# output is not made executable.
 #
 # Usage: compiler/build [-a ARCH] -i INTERPRETER|-c COMPILER SYSTEM OUTPUT [SOURCE...]
 
@@ -69,4 +68,4 @@ done <"$dir/files"
 [ "$mode" = -i ] || loaded=
 # shellcheck disable=SC2086
 exec "$tool" $loaded -- "$system" "$output" \
-    "$dir/prelude.lisp" "$dir/$arch/runtime-$system.lisp" "$dir/runtime.lisp" "$@"
+    "$dir/prelude.lisp" "$dir/runtime.lisp" "$@"

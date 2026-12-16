@@ -244,7 +244,7 @@ Target and host
 The targets are Linux and macOS, both on 64-bit ARM, both from generation zero. Linux is the
 reference. macOS is there so that the whole chain, checks included, runs natively on an
 Apple-silicon laptop. The two share the front end, the code generator and the prelude. They differ
-in the file format, in the system interface and in the lowest layer of the runtime (see
+in the file format and in the system interface, and the runtime is the same for both (see
 [macOS](#macos)).
 
 On **Linux** the target is a generic 64-bit ARM machine: plain ARMv8-A, ignoring optional
@@ -273,7 +273,7 @@ reference: it uses the host's page size and implements the syscalls itself.
 The macOS target is arm64 Mach-O, for Apple silicon. Intel Macs are not a target. As with the ELF,
 the compiler writes the file directly: no object files, no linker. A compiler run names its target
 on the command line, since Lisp-0 has no way to ask which system it runs on. Four things differ from
-Linux, and only the writer, the runtime and the emitted `syscall` sequence see them:
+Linux, and only the writer, the start-up and the emitted `syscall` sequence see them:
 
 * **Loading.** A release macOS kernel loads an arm64 executable only through dyld, and dyld stops a
   current program that does not link libSystem. The file therefore names dyld (`LC_LOAD_DYLINKER`)
@@ -292,14 +292,15 @@ Linux, and only the writer, the runtime and the emitted `syscall` sequence see t
   accepts a raw syscall from any code. Its convention differs from Linux's: the number in `x16`,
   `svc #0x80` to trap, and an error flagged in the carry bit. `syscall` keeps the meaning that
   Lisp-0 gives it, and the code generator emits the sequence for the target, returning `-errno` as
-  on Linux. The numbers differ, so the runtime's layer over the system (the bodies of the duals,
-  start-up, the heap and the stack) is one per target.
+  on Linux. The numbers differ, so the compiler emits the start-up, the heap and the stack for the
+  target, and defines the numbers that the bodies of the duals use as constants of the program. The
+  runtime is then one source for every target.
 
 Raw syscalls keep the no-libc rule, the primitives and the structure of the runtime as they are on
 Linux. They rely on an interface that Apple does not promise to keep, but the few the runtime needs
-(`read`, `write`, `open`, `close`, `mmap`, `mprotect`, `sigaction`, `exit`) are old BSD calls. Since
-libSystem is in the process anyway, moving the duals onto its functions would only add imports to
-the writer.
+(`read`, `write`, `openat`, `close`, `mmap`, `mprotect`, `sigaction`, `exit`) are all older than
+arm64 Macs. Since libSystem is in the process anyway, moving the duals onto its functions would only
+add imports to the writer.
 
 **Settled by hand-emitting a program**, on macOS 26:
 
@@ -716,8 +717,11 @@ The compiler's source is in three parts.
 * **The compiler**: reader, closure conversion, code generator, assembler and ELF writer. Loaded by
   the interpreter, compiled into lc1. What is specific to an architecture is in a directory of its
   own, `compiler/arm64/`: the instructions, the code generator, the primitives, the start-up and the
-  system calls of the runtime. Another architecture would give the same functions other definitions
-  in a directory of its own, which `compiler/build -a` loads in place of it.
+  numbers of the system calls. A single compiler is to generate the code of every architecture, with
+  the architecture as an argument like the system, so that any build of it can compile for any
+  target. That comes with the second architecture, in a directory beside the first. Each directory
+  then gives what the rest of the compiler needs of it as one value, and defines names that no other
+  does, since Lisp-0 has no namespaces.
 * **The runtime**: Lisp-0 code that uses the compile-only primitives. The interpreter never loads
   it. The compiler reads it as data and compiles it into every image, after the prelude. It holds
   the *duals' bodies*: the Lisp-0 implementation, over syscalls, of each system primitive and of
@@ -995,8 +999,8 @@ instructions themselves are allowed. The same test is still to be run on Linux.
 * Code in memory shares the heap through its registers: x26 and x27, and x24 for the end of the
   reserved heap, which every executable keeps there from start-up instead of in a data slot. The
   copied allocation routine therefore needs nothing from the compiler's data.
-* The code is for the system that the compiler runs on, whatever the target: the runtime's layer for
-  the system, which is compiled into the compiler, names it.
+* The code is for the system that the compiler runs on, whatever the target: a constant that the
+  compiler was itself compiled with names it.
 * The generator gives the code of a piece as a value and changes nothing, so a piece can be compiled
   in the middle of a program.
 
@@ -1049,7 +1053,7 @@ Nothing else matters until lc1 == lc2.
    [macOS](#macos).
 3. Front end: reader and closure conversion. A straight recursive walk. From here on, the heap that
    stage 1 needs is measured against a budget.
-4. Code generator and runtime, with a layer per operating system. Produce lc1 for each target.
+4. Code generator and runtime, for each operating system. Produce lc1 for each target.
 5. Grind until the invariant holds for each target. Then freeze Lisp-0.
 
 ### Generation one — the two languages
@@ -1087,7 +1091,8 @@ All in the second compiler, in this order:
 ### Generation three — reach
 
 * A second backend (RISC-V under user-mode emulation), as the best available correctness audit,
-  since it forces the front end and the machine model apart.
+  since it forces the front end and the machine model apart. It joins the first in the same compiler
+  (see [Source files and who runs them](#source-files-and-who-runs-them)).
 * Separate compilation.
 * Tooling: a formatter and a test runner.
 * Datoms and a Datomic-style database, as a library.
@@ -1132,6 +1137,9 @@ Designs considered and rejected
 * **A Mach-O with no dyld and no libSystem** — release macOS kernels load an arm64 executable only
   through dyld, and dyld stops a current program that does not link libSystem. Only development
   kernels make an exception to the first.
+* **A compiler for each architecture** — each would stay smaller, and stage 1 with it. But compiling
+  for another architecture would take building another compiler first, while another system is only
+  an argument.
 * **A single RWX segment in the ELF** — the simplest layout, but SELinux without `execmem` and
   `PR_SET_MDWE` refuse a mapping that is both writable and executable, and macOS needs separate
   segments anyway.

@@ -3,14 +3,14 @@
 ;
 ;   -- macos|linux output file...
 ;
-; A program is made of the prelude, the runtime of the system, the runtime and then its own files.
-; The compiler finds what is wrong in a source and reports it as running the program would, before
-; it writes anything.
+; A program is made of the prelude, the runtime and then its own files, whatever the system. The
+; compiler puts the definitions of the system's constants before them. It finds what is wrong in a
+; source and reports it as running the program would, before it writes anything.
 ;
 ; The code that it generates is the architecture's, in the directory of its name, which the build
 ; chose (see build). Of that directory this file uses `generate-top-level`, `emit-start-up`,
-; `emit-main` and `emit-routines`; the writers of executables use `elf-machine`, and `link` uses
-; `reference-bits`.
+; `emit-main`, `emit-routines` and `system-constants`; the writers of executables use `elf-machine`,
+; and `link` uses `reference-bits`.
 
 (def parameter-names '(a b c d e f g h))
 
@@ -25,6 +25,14 @@
     (let [name (first entry)
           parameters (take parameter-names (second entry))]
       (list 'def name (list 'fn (pair bracket parameters) (pair name parameters))))))
+
+(def constant-definitions
+  (fn [target]
+    (map (fn [entry]
+           (list 'def
+                 (first entry)
+                 (if (identical? target 'macos) (second entry) (third entry))))
+         system-constants)))
 
 ; The executable, as a bytevector, of the forms of a program, which have passed the checks.
 (def compile-program
@@ -69,7 +77,10 @@
     (if (< (length arguments) 3) (usage kernel))
     (let [target (target-named kernel (first arguments))
           fail (error-reporter kernel)
-          forms (read-files kernel (rest (rest arguments)) fail nil)
+          forms (read-files kernel
+                            (rest (rest arguments))
+                            fail
+                            (constant-definitions target))
           error (check-program forms)]
       (if error (fail (first error) (second error)))
       (write-file kernel (second arguments) (compile-program target forms)))))
