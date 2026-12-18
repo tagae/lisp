@@ -83,17 +83,17 @@ static value primitive_write_file(const value *x) {
 }
 
 static value primitive_write(const value *x) {
-    uint64_t number;
+    uint64_t descriptor;
     FILE *stream;
     size_t length;
 
     check_type(x[0], TYPE_KERNEL);
-    number = check_below(x[1], 3, ERROR_VALUE_RANGE);
-    if (number == 0) {
+    descriptor = check_below(x[1], 3, ERROR_VALUE_RANGE);
+    if (descriptor == 0) {
         fail(ERROR_VALUE_RANGE);
     }
     check_type(x[2], TYPE_BYTES);
-    stream = number == 1 ? stdout : stderr;
+    stream = descriptor == 1 ? stdout : stderr;
     length = (size_t)object_length(x[2]);
     /* Flushed each time, so that the two streams keep the order of the writes. */
     if (fwrite(object_bytes(x[2]), 1, length, stream) != length || fflush(stream) != 0) {

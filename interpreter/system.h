@@ -5,7 +5,7 @@
  *
  *   (read-file k s)     the contents of the file that the string s names, as a new bytevector
  *   (write-file k s b)  creates the file, or empties it, and writes the bytevector b to it
- *   (write k stream b)  writes b to stdout (stream 1) or stderr (stream 2), at once
+ *   (write k d b)       writes b to the descriptor d, 1 (stdout) or 2 (stderr), at once
  *   (exit k n)          ends the program with the status n, from 0 to 255
  *
  * `write-file` and `write` give `nil`. Each succeeds completely or fails with an error: it never

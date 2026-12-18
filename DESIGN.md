@@ -597,8 +597,9 @@ functions, string comparison, tables, SHA-256) is Lisp-0 code in the prelude.
 * `(symbol s)` is the symbol named `s`. `(symbol "nil")` is no exception, as in Clojure: it is a
   symbol, not `nil`, and no source text reads as it. `symbol` therefore needs no special case on
   either side.
-* `(read-file k s)` returns a bytevector. `(write-file k s b)` and `(write k stream b)`, with
-  `stream` 1 for stdout or 2 for stderr, take a whole bytevector. `(exit k n)` takes `n` in 0–255.
+* `(read-file k s)` returns a bytevector. `(write-file k s b)` and `(write k d b)`, with the
+  descriptor `d` 1 for stdout or 2 for stderr, take a whole bytevector. `(exit k n)` takes `n` in
+  0–255.
 * `shift-right` keeps the sign.
 
 `write` and `write-file` return `nil`.

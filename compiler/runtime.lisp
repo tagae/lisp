@@ -55,10 +55,10 @@
         t)))
 
 (def write
-  (fn [kernel stream data]
+  (fn [kernel descriptor data]
     (argument-count kernel) ; Fails unless it is the kernel, even if there is nothing to write.
-    (if (or (< stream 1) (< 2 stream)) (runtime-out-of-range kernel))
-    (if (not (runtime-write-all kernel stream (runtime-bytes-address data) (bytes-length data)))
+    (if (or (< descriptor 1) (< 2 descriptor)) (runtime-out-of-range kernel))
+    (if (not (runtime-write-all kernel descriptor (runtime-bytes-address data) (bytes-length data)))
         (runtime-fail kernel 41 "error: write failed\n"))))
 
 ; Files.
