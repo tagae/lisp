@@ -17,3 +17,7 @@ maximum = 2                 # two blank lines set sections apart
 [MD013]
 reflow = true               # formatting rewraps paragraphs
 reflow-mode = "normalize"   # and refills their short lines
+
+[MD060]
+enabled = true              # off unless asked for
+style = "aligned-no-space"  # borders line up, also in the delimiter row

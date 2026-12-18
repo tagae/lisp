@@ -11,13 +11,13 @@ What needs a name
 
 The project has more than one thing to name, and the design's two axes suggest a scheme:
 
-| Thing | Today | Proposed |
-|---|---|---|
-| The language (the accepted, growing axis) | — | **⟨Name⟩** |
-| The frozen subset the compiler is written in | Lisp-0 | **⟨Name⟩-0** |
-| Command | — | `⟨name⟩`, lower case |
-| Source file extension | `.lisp` | `.⟨name⟩`, or a 2–3 letter abbreviation |
-| Bootstrap stages | lc1, lc2, lc3 | unchanged, or ⟨n⟩c1, ⟨n⟩c2, ⟨n⟩c3 |
+| Thing                                        | Today         | Proposed                                |
+|----------------------------------------------|---------------|-----------------------------------------|
+| The language (the accepted, growing axis)    | —             | **⟨Name⟩**                              |
+| The frozen subset the compiler is written in | Lisp-0        | **⟨Name⟩-0**                            |
+| Command                                      | —             | `⟨name⟩`, lower case                    |
+| Source file extension                        | `.lisp`       | `.⟨name⟩`, or a 2–3 letter abbreviation |
+| Bootstrap stages                             | lc1, lc2, lc3 | unchanged, or ⟨n⟩c1, ⟨n⟩c2, ⟨n⟩c3       |
 
 The suffix `-0` keeps what "Lisp-0" already says well: the frozen language is generation zero of
 this language, not a separate one. A second, independent name for the core would suggest two
@@ -67,23 +67,23 @@ Result
 
 ### Tier 1: strong fit, no clash found
 
-| Name | Says | Length | Notes |
-|---|---|---|---|
-| **Ouro** | Self-hosting: ouroboros, the compiler eating its own tail. The fixed point `lc1 == lc2` closes the loop. | 4 | An early-stage "OuroLang" graphics language exists, with little visible activity. Portuguese and Galician for *gold*. `.ouro` has no known use. |
-| **Lumbre** | The bootstrap chain: the small fire you light other fires from. The interpreter lights lc1 once and is never needed again. | 6 | Nothing found. Opaque to non-Spanish speakers. |
-| **Fragua** | Toolmaking: a forge, where tools are made, which is what a self-hosting compiler is. | 6 | Nothing found. `gu` is a little awkward to type, and English speakers may not know how to say it. |
+| Name       | Says                                                                                                                       | Length | Notes                                                                                                                                           |
+|------------|----------------------------------------------------------------------------------------------------------------------------|--------|-------------------------------------------------------------------------------------------------------------------------------------------------|
+| **Ouro**   | Self-hosting: ouroboros, the compiler eating its own tail. The fixed point `lc1 == lc2` closes the loop.                   | 4      | An early-stage "OuroLang" graphics language exists, with little visible activity. Portuguese and Galician for *gold*. `.ouro` has no known use. |
+| **Lumbre** | The bootstrap chain: the small fire you light other fires from. The interpreter lights lc1 once and is never needed again. | 6      | Nothing found. Opaque to non-Spanish speakers.                                                                                                  |
+| **Fragua** | Toolmaking: a forge, where tools are made, which is what a self-hosting compiler is.                                       | 6      | Nothing found. `gu` is a little awkward to type, and English speakers may not know how to say it.                                               |
 
 ### Tier 2: good, with one specific weakness
 
-| Name | Says | Weakness |
-|---|---|---|
-| Droste | Self-reference: the cocoa tin that pictures itself. As apt as Ouro. | `higherkindness/droste` is a recursion-schemes library for Scala (about 400 stars): the same functional-programming audience. A library, not a language. |
-| Cauce | The governing principle: the riverbed that shapes what flows through it. | It names the frozen bed, not the river, so it fits Lisp-0 better than the growing language. The meaning is only clear in Spanish. |
-| Cambium | Growth: the thin living layer where a tree grows. | Seven letters to type. A UCI research modelling language and Cambium Networks *(from memory)* share the name, but neither is in this niche. |
-| Yunque | Toolmaking: an anvil. | Says less than Fragua. Six letters. Also El Yunque, the national forest in Puerto Rico. |
-| Adze | Toolmaking: a shaping tool. Four letters. | Says little about this project in particular. A JavaScript logging library uses the name *(from memory)*. |
-| Germ | The frozen core: the living part of the grain, where growth starts. Four letters. | Reads as *disease* first. A Rust Gemini-protocol toolkit and a Go terminal emulator use the name. |
-| Chispa | The bootstrap: a spark. | Generic as a metaphor. A PySpark testing library uses the name *(from memory)*. |
+| Name    | Says                                                                              | Weakness                                                                                                                                                 |
+|---------|-----------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Droste  | Self-reference: the cocoa tin that pictures itself. As apt as Ouro.               | `higherkindness/droste` is a recursion-schemes library for Scala (about 400 stars): the same functional-programming audience. A library, not a language. |
+| Cauce   | The governing principle: the riverbed that shapes what flows through it.          | It names the frozen bed, not the river, so it fits Lisp-0 better than the growing language. The meaning is only clear in Spanish.                        |
+| Cambium | Growth: the thin living layer where a tree grows.                                 | Seven letters to type. A UCI research modelling language and Cambium Networks *(from memory)* share the name, but neither is in this niche.              |
+| Yunque  | Toolmaking: an anvil.                                                             | Says less than Fragua. Six letters. Also El Yunque, the national forest in Puerto Rico.                                                                  |
+| Adze    | Toolmaking: a shaping tool. Four letters.                                         | Says little about this project in particular. A JavaScript logging library uses the name *(from memory)*.                                                |
+| Germ    | The frozen core: the living part of the grain, where growth starts. Four letters. | Reads as *disease* first. A Rust Gemini-protocol toolkit and a Go terminal emulator use the name.                                                        |
+| Chispa  | The bootstrap: a spark.                                                           | Generic as a metaphor. A PySpark testing library uses the name *(from memory)*.                                                                          |
 
 ### Tier 3: no clash found, but says little about the project
 
