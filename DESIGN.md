@@ -365,7 +365,7 @@ It reaches its own fixed point in the ordinary way (it compiles itself twice and
 identical).
 
 **Only the second compiler collects garbage.** Neither the interpreter nor the code that the
-bootstrap compiler emits ever frees memory: lc1, lc2 and lc3 each run in one heap that is never
+bootstrap compiler emits ever frees memory: lc1 and lc2 each run in one heap that is never
 collected, like the interpreter. The collector is part of the runtime that the second compiler
 emits. Call sc1 the second compiler as the bootstrap compiler builds it, and sc2 the build that sc1
 makes of the second compiler's source. sc1 does not collect, so it must compile the second compiler
@@ -747,7 +747,6 @@ Bootstrap chain and verification
 ```text
 interpreter + prelude, compiler  →  lc1
 lc1         + compiler source    →  lc2
-lc2         + compiler source    →  lc3
 ```
 
 The interpreter loads the prelude and the compiler, and the compiler then compiles the prelude, the
@@ -757,17 +756,11 @@ runtime and itself.
 produced by the compiler's own code generator running under the interpreter, so the same algorithm
 produces them both times. It stays available as long as the compiler's source stays in Lisp-0.
 
-**lc2 == lc3 is a determinism check.** If lc1 == lc2, then lc3 comes from the same binary run on the
-same input, so a mismatch means the compiled compiler is nondeterministic. The usual cause is
-address dependence: even in a non-PIE static binary, the stack and mmap'd regions are randomized
-(ASLR). Examples are hashing or ordering by pointer, or reading an uninitialized stack slot. lc3 is
-built with another environment and working directory than lc2, which move the initial stack.
-
-**Comparing lc1, lc2 and lc3 does not show which side is at fault.** If lc1 != lc2, the interpreter
-and the compiled runtime disagree on some operation the compiler uses: a primitive, a special form
-or a dual. lc2 == lc3 only says that the disagreement does not feed back on itself. The fault can be
-on either side. For example, a miscompiled `<` used to order something before emission gives a
-correct lc1 from the interpreter and identical but wrong lc2 and lc3.
+**A mismatch does not show what is at fault.** If lc1 != lc2, either the interpreter and the
+compiled runtime disagree on some operation the compiler uses (a primitive, a special form or a
+dual), or the compiled compiler is nondeterministic. A disagreement can be the fault of either side.
+For example, a miscompiled `<` used to order something before emission gives a correct lc1 from the
+interpreter and a wrong lc2.
 
 **Localization is by differential testing.** A corpus of small Lisp-0 programs runs under both the
 interpreter and lc1, and their output, their stderr and their exit status are compared. The first
@@ -779,9 +772,10 @@ Emitted binaries must be **deterministic**: no timestamps, paths, addresses, or 
 that differ between the interpreter and the compiled runtime. The interpreter's heap addresses
 differ from the runtime's, so the compiler never hashes or orders anything by address, and never
 iterates the symbol table to decide emission order. Its own tables hash names by their contents.
-Order always comes from source order or an explicit list.
+Order always comes from source order or an explicit list. lc2 is built in another directory than lc1
+and with an empty environment, so that a dependence on either shows.
 
-**The chain runs once per target.** Each target has its own lc1, lc2 and lc3, and the invariant
+**The chain runs once per target.** Each target has its own lc1 and lc2, and the invariant
 `lc1 == lc2` holds for each. The interpreter produces the same bytes for a target on every host, so
 the macOS lc1 that a Linux host builds is the one that the Mac builds.
 

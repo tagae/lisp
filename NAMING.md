@@ -11,13 +11,13 @@ What needs a name
 
 The project has more than one thing to name, and the design's two axes suggest a scheme:
 
-| Thing                                        | Today         | Proposed                                |
-|----------------------------------------------|---------------|-----------------------------------------|
-| The language (the accepted, growing axis)    | —             | **⟨Name⟩**                              |
-| The frozen subset the compiler is written in | Lisp-0        | **⟨Name⟩-0**                            |
-| Command                                      | —             | `⟨name⟩`, lower case                    |
-| Source file extension                        | `.lisp`       | `.⟨name⟩`, or a 2–3 letter abbreviation |
-| Bootstrap stages                             | lc1, lc2, lc3 | unchanged, or ⟨n⟩c1, ⟨n⟩c2, ⟨n⟩c3       |
+| Thing                                        | Today    | Proposed                                |
+|----------------------------------------------|----------|-----------------------------------------|
+| The language (the accepted, growing axis)    | —        | **⟨Name⟩**                              |
+| The frozen subset the compiler is written in | Lisp-0   | **⟨Name⟩-0**                            |
+| Command                                      | —        | `⟨name⟩`, lower case                    |
+| Source file extension                        | `.lisp`  | `.⟨name⟩`, or a 2–3 letter abbreviation |
+| Bootstrap stages                             | lc1, lc2 | unchanged, or ⟨n⟩c1, ⟨n⟩c2              |
 
 The suffix `-0` keeps what "Lisp-0" already says well: the frozen language is generation zero of
 this language, not a separate one. A second, independent name for the core would suggest two

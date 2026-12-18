@@ -5,8 +5,8 @@
 # - Each build must make the same compiler, lc1, with fixnum overflow checked and within a budget
 #   of memory, for each architecture and system. Nothing is freed while lc1 is made, so the compiler
 #   must not outgrow its budget.
-# - lc1 compiles itself into lc2, and lc2 into lc3, elsewhere and with another environment. All
-#   three must be the same.
+# - lc1 compiles itself into lc2, elsewhere and with another environment. The two must be the
+#   same.
 # - The examples of the specifications in check and check/lisp0 (see check/examples) and the checks
 #   of the assembler must behave as they do under the interpreter. A source that is wrong in itself
 #   fails to compile, with what running it gives.
@@ -87,16 +87,13 @@ done
 
 lc1=$work/$host_arch-$target-1
 chmod +x "$lc1"
-begin 'lc1 compiles itself into lc2'
-limited "$root/compiler/build" -c "$lc1" $target "$work/lc2" || {
+begin 'lc1 compiles itself into lc2, elsewhere and with another environment'
+(cd "$work" && limited env -i "$root/compiler/build" -c "$lc1" $target lc2) || {
     echo "lc1 cannot compile the compiler: exit status $?"
     exit 1
 }
 cmp -s "$lc1" "$work/lc2" || fail 'lc1 and lc2 differ'
 chmod +x "$work/lc2"
-begin 'lc2 compiles itself into lc3, elsewhere and with another environment'
-(cd "$work" && limited env -i "$root/compiler/build" -c "$work/lc2" $target lc3) || fail 'lc2 fails'
-cmp -s "$work/lc2" "$work/lc3" || fail 'lc2 and lc3 differ'
 
 # build SOURCE...: compiles a program into $work/program, afresh. Returns the compiler's status.
 build() {
