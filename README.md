@@ -14,8 +14,8 @@ Layout
 * `compiler/`: the compiler, its library and the runtime of its executables, in Lisp-0
 * `compiler/arm64/`: what is specific to ARM64: the instructions, the code generator and the
   start-up and system calls of the executables
-* `check/`: the checks that `make test` runs, among them the specifications of Lisp-0 in
-  `check/lisp0`
+* `check/`: the checks that `make test` runs, among them specifications in Markdown, those of Lisp-0
+  in `check/lisp0`
 * `tools/`: `tcc`, which builds the C compiler of that name from source, and `emacs/lisp0-mode.el`,
   an Emacs major mode for Lisp-0
 * `build/`: what is built, per C compiler (e.g., `build/tcc/interpreter`)

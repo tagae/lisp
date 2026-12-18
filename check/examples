@@ -6,6 +6,7 @@
 #
 #     (if nil 1 2)        ; => 2
 #     (print kernel "1")  ; writes "1"
+#     (exit kernel 7)     ; exits 7
 #     (quote)             ; error: malformed special form
 #     (fn [a a] 1)        ; error: malformed special form (compiler only)
 #
@@ -13,6 +14,7 @@
 #   string or nil. The value must have its shape and contents, as `expect-value` compares them (see
 #   support.lisp).
 # - `writes` gives what the example writes to stdout, as a string.
+# - `exits` gives the status that `exit` ends it with.
 # - `error:` gives the error that ends it, with the status of that message. `(compiler only)` marks
 #   one that the interpreter does not check: a program that makes it is undefined there.
 #
@@ -22,18 +24,21 @@
 # and its other lines are indented, so the last line that begins with neither a blank nor `;` is
 # where the last form begins.
 #
-# The examples that end in an error are a program each. All the others make one program, in the
-# order of the document, so that a definition holds for the rest of it. In a program, the definitions
-# are at top level and all the other forms are the body of `main`, so they can use `kernel`: every
-# definition is evaluated before any of them. In DIRECTORY:
+# An example that ends the program, with `exits` or `error:`, is a program of its own. All the others
+# make one program, in the order of the document, so that a definition holds for the rest of it. In a
+# program, the definitions are at top level and all the other forms are the body of `main`, so they
+# can use `kernel`: every definition is evaluated before any of them. An example that ends in an error
+# and does not use `kernel` is instead the whole program, as it is written: what it does not define is
+# missing, `main` included. In DIRECTORY:
 #
 # - program.lisp, and program.stdout what it must write: before each example, a line that names the
 #   specification and the line of its first expectation, then what the example writes. A value that
 #   is not as stated writes `the value differs`.
-# - For each example that ends in an error, LINE.lisp and LINE.stdout, and a line in `errors`: LINE,
-#   `both` or `compiler`, and the message.
+# - For each example that ends the program, LINE.lisp and LINE.stdout, and a line in `endings`: LINE,
+#   `both` or `compiler`, then `error` and the message, or `exits` and the status.
 #
-# The programs are to be run after the prelude and support.lisp.
+# The programs are to be run after the prelude and support.lisp. The one in program.lisp gets as its
+# first argument the path of a file that it may write.
 #
 # Usage: check/examples SPECIFICATION DIRECTORY
 
@@ -46,7 +51,7 @@ set -o errexit -o nounset
 
 mkdir -p "$2"
 : >"$2/program.stdout"
-: >"$2/errors"
+: >"$2/endings"
 
 awk -v directory="$2" '
 function fail(message) {
@@ -98,6 +103,26 @@ function write_program(file) {
     definitions = body = ""
 }
 
+# The code of an example that ends the program, as a program of its own.
+function write_own_program(file,    i, uses_kernel, saved_definitions, saved_body) {
+    for (i = 1; i <= count; i++)
+        if (index(code[i], "kernel"))
+            uses_kernel = 1
+    if (uses_kernel) {
+        saved_definitions = definitions
+        saved_body = body
+        definitions = body = ""
+        add(1, count)
+        write_program(file)
+        definitions = saved_definitions
+        body = saved_body
+    } else {
+        for (i = 1; i <= count; i++)
+            print code[i] >file
+        close(file)
+    }
+}
+
 function expect(text) {
     if (!line)
         line = FNR
@@ -108,31 +133,28 @@ function expect(text) {
     } else if (text ~ /^writes /) {
         writes = writes unescape(trim(substr(text, 8)))
     } else {
-        if (message != "")
-            fail("two errors")
-        message = trim(substr(text, 8))
+        if (ending != "")
+            fail("two endings")
+        ending = text ~ /^error: / ? "error" : "exits"
+        how = trim(substr(text, ending == "error" ? 8 : 7))
+        if (ending == "exits" && how !~ /^[0-9]+$/)
+            fail("exits takes a status")
     }
     open = 1
 }
 
-function finish(    last, side, name, saved_definitions, saved_body) {
-    if (message != "") {
+function finish(    last, side, name) {
+    if (ending != "") {
         if (value != "")
-            fail("a value and an error")
+            fail("a value and an ending")
         side = "both"
-        if (sub(/ \(compiler only\)$/, "", message))
+        if (ending == "error" && sub(/ \(compiler only\)$/, "", how))
             side = "compiler"
         name = directory "/" line
-        saved_definitions = definitions
-        saved_body = body
-        definitions = body = ""
-        add(1, count)
-        write_program(name ".lisp")
-        definitions = saved_definitions
-        body = saved_body
+        write_own_program(name ".lisp")
         printf "%s", writes >(name ".stdout")
         close(name ".stdout")
-        print line, side, message >>(directory "/errors")
+        print line, side, ending, how >>(directory "/endings")
     } else {
         body = body "(print kernel \"" FILENAME ":" line "\\n\")\n"
         printf "%s:%d\n%s", FILENAME, line, writes >>stdout
@@ -153,7 +175,7 @@ function finish(    last, side, name, saved_definitions, saved_body) {
     count = 0
     line = 0
     open = 0
-    value = writes = message = ""
+    value = writes = ending = how = ""
 }
 
 # The end of a group of lines: an example still open ends, and code that no expectation follows is
@@ -174,7 +196,7 @@ inside && /^```/ { flush(); inside = 0; next }
 !inside { next }
 /^[ \t]*$/ { flush(); next }
 
-match($0, /; (=> |writes |error: )/) {
+match($0, /; (=> |writes |error: |exits )/) {
     before = trim(substr($0, 1, RSTART - 1))
     if (before != "") {
         if (open)

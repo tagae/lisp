@@ -7,9 +7,9 @@
 #   must not outgrow its budget.
 # - lc1 compiles itself into lc2, and lc2 into lc3, elsewhere and with another environment. All
 #   three must be the same.
-# - The examples of the specifications in check/lisp0 (see check/examples), programs and errors must
-#   behave as they do under the interpreter. A source that is wrong in itself fails to compile, with
-#   what running it gives.
+# - The examples of the specifications in check and check/lisp0 (see check/examples) and the checks
+#   of the assembler must behave as they do under the interpreter. A source that is wrong in itself
+#   fails to compile, with what running it gives.
 #
 # The chain is checked for the system and the architecture that this runs on, which must be arm64
 # macOS or arm64 Linux. On another host, only that each build makes the same compiler for all.
@@ -136,10 +136,6 @@ expect_program() {
     fi
 }
 
-for source in check/lisp0/*.lisp; do
-    expect_program "$root/check/support.lisp" "$root/$source"
-done
-expect_program "$root/check/support.lisp" "$root/check/prelude.lisp"
 for directory in compiler/*/; do
     arch=$(basename "$directory")
     expect_program "$root/check/support.lisp" "$root/compiler/assembler.lisp" \
@@ -169,37 +165,32 @@ expect_specification() {
     if build "$root/check/support.lisp" "$examples/program.lisp"; then
         chmod +x "$work/program"
         status=0
-        limited "$work/program" >"$work/stdout" 2>"$work/stderr" || status=$?
+        limited "$work/program" -- "$work/scratch" >"$work/stdout" 2>"$work/stderr" || status=$?
         if [ $status -ne 0 ] || [ -s "$work/stderr" ] ||
             ! cmp -s "$examples/program.stdout" "$work/stdout"; then
             fail "$1: exit status $status: $(cat "$work/stderr")
-$(diff "$examples/program.stdout" "$work/stdout")"
+$(diff -u -L expected -L actual "$examples/program.stdout" "$work/stdout")"
         fi
     else
         fail "$1: does not compile: $(cat "$work/stderr")"
     fi
-    while read -r line _ message; do
-        begin "error $message: $1:$line"
+    while read -r line _ ending how; do
+        begin "$ending $how: $1:$line"
+        ending_of "$ending" "$how"
         status=0
         build "$root/check/support.lisp" "$examples/$line.lisp" || status=$?
         if [ $status -eq 0 ]; then
             chmod +x "$work/program"
             limited "$work/program" >"$work/stdout" 2>"$work/stderr" || status=$?
         fi
-        check_result "$(status_of "$message")" "$(cat "$examples/$line.stdout")" \
-            "error: $message" "$1:$line"
-    done <"$examples/errors"
+        check_result "$ending_status" "$(cat "$examples/$line.stdout")" "$ending_stderr" "$1:$line"
+    done <"$examples/endings"
 }
 
-for specification in check/lisp0/*.md; do
+for specification in check/*.md check/lisp0/*.md; do
     expect_specification "$specification"
 done
 
-for table in check/errors.table check/compiler-errors.table; do
-    while read -r expected source; do
-        expect_failure "$expected" "$(program_of "$source")"
-    done <$table
-done
 # No name refers to the kernel.
 expect_failure 30 kernel
 
@@ -208,7 +199,7 @@ source_file() {
     printf '%s\n' "$2" >"$work/$1.lisp"
 }
 
-# Bytes that a table cannot hold, and the arguments of a program.
+# Bytes that a document cannot hold, and the arguments of a program.
 begin 'a non-ASCII source'
 printf '(a \303\251' >"$work/bytes.lisp"
 status=0
@@ -243,12 +234,6 @@ status=0
 : >"$work/stdout"
 limited "$work/program" >&- 2>"$work/stderr" || status=$?
 check_result 41 '' 'error: write failed' 'stdout closed'
-
-begin 'exit'
-source_file exit "$(program_of '(exit kernel 7) (exit kernel 8)')"
-build "$work/exit.lisp"
-chmod +x "$work/program"
-run 7 '' ''
 
 begin 'a system call, as a value'
 source_file syscall "$(program_of '

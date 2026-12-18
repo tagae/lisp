@@ -31,7 +31,7 @@ quote
 -----
 
 `quote` gives its datum without evaluating it, and `'datum` is short for it. `t` is a symbol whose
-value is itself, and `()` is `nil`, which is not a symbol.
+value is itself, and `()` is `nil`, which is not a symbol. An integer or a string is its own value.
 
 ```lisp
 (quote (a b))   ; => (a b)
@@ -39,6 +39,9 @@ value is itself, and `()` is `nil`, which is not a symbol.
 t               ; => t
 '()             ; => nil
 (symbol? nil)   ; => nil
+5               ; => 5
+"s"             ; => "s"
+'(a (b 1) "c")  ; => (a (b 1) "c")
 
 (quote)         ; error: malformed special form
 (quote a b)     ; error: malformed special form
@@ -53,6 +56,12 @@ it, even an equal one.
 (def literal (fn [] "literal"))
 (identical? (literal) (literal))    ; => t
 (identical? "literal" "literal")    ; => nil
+
+(def quoted (fn [] '(1)))
+(identical? (quoted) (quoted))      ; => t
+(identical? '(1) '(1))              ; => nil
+(identical? "" "")                  ; => nil
+()                                  ; => nil
 ```
 
 
@@ -60,12 +69,16 @@ if
 --
 
 `if` evaluates its test, then one branch: `then` unless the test is `nil`, `else` if it is. Without
-an `else`, it is `nil`. Every value but `nil` is true, `0` included.
+an `else`, it is `nil`. Every value but `nil` is true, `0` and `""` included. A branch that does not
+run is not evaluated.
 
 ```lisp
 (if 0 1 2)      ; => 1
 (if nil 1 2)    ; => 2
 (if nil 1)      ; => nil
+(if "" 1 2)     ; => 1
+(if t 1)        ; => 1
+(if t 1 (undefined))    ; => 1
 
 (if)            ; error: malformed special form
 (if t)          ; error: malformed special form
@@ -85,10 +98,26 @@ fn
 `fn` makes a function, which captures the variables of the forms around it.
 
 ```lisp
-((fn [] 1 2))   ; => 2
+((fn [] 1 2))           ; => 2
+((fn [a b] b a) 1 2)    ; => 1
+((fn all 1 all) 2 3)    ; => (2 3)
+((fn [] (print kernel "1") (print kernel "2")))     ; writes "12"
 
 (def adder (fn [a] (fn [b] (+ a b))))
 ((adder 1) 2)   ; => 3
+
+(def make (fn [a] (fn [b] (list a b))))
+(def one (make 1))
+(def two (make 2))
+(list (one 3) (two 4))  ; => ((1 3) (2 4))
+
+(def capture (fn [] (let [a 'kept] (fn [] a))))
+(def captured (capture))
+(capture)
+(captured)              ; => kept
+
+(def from-let (let [a 'top] (fn [] a)))
+(from-let)              ; => top
 ```
 
 A name in place of the parameters takes all the arguments, as a list.
@@ -120,11 +149,16 @@ parentheses, and even none at all.
 def
 ---
 
-`def` gives a global its value, for good, and is `nil`. It appears only at top level.
+`def` gives a global its value, for good, and is `nil`. It appears only at top level. A function can
+refer to a global that is defined later.
 
 ```lisp
 (def x 'global)
 x                   ; => global
+
+(def uses-later (fn [] later))
+(def later 3)
+(uses-later)        ; => 3
 
 (def)               ; error: malformed special form
 (def x)             ; error: malformed special form
@@ -154,6 +188,15 @@ a name can come again, which hides the one before.
 (let [a 1 f (fn [] a) a 2] (pair (f) (list a)))
 ; => (1 2)
 
+(let [a 1] (let [a 2] a) a)                             ; => 1
+((fn [y] (let [y 'inner z y] (list y z))) 'outer)       ; => (inner inner)
+(let [pair first] (pair '(9)))                          ; => 9
+(let [x 'local] x)                                      ; => local
+(let [a (print kernel "1") b (print kernel "2")] (print kernel "3"))    ; writes "123"
+
+(def id (fn [x] x))
+(let [a (id 'x) b (let [c 'c] (id c)) d (id 'x)] (list a b d))      ; => (x c x)
+
 (let)                       ; error: malformed special form
 (let [])                    ; error: malformed special form
 (let a 1)                   ; error: malformed special form
@@ -177,6 +220,9 @@ cond
 (cond (nil 1 2) (t 3 4))    ; => 4
 (cond (nil 1))              ; => nil
 (cond)                      ; => nil
+(cond (nil 1) (t 2) (t 3))  ; => 2
+(cond (nil (undefined)) (7 3))      ; => 3
+(cond ((print kernel "1") nil) (t (print kernel "2") (print kernel "3")))   ; writes "123"
 
 (cond a)                    ; error: malformed special form
 (cond ())                   ; error: malformed special form
@@ -198,6 +244,10 @@ gives.
 (or nil 2)              ; => 2
 (or)                    ; => nil
 (or 1 (first 1))        ; => 1
+(and 1)                 ; => 1
+(or nil)                ; => nil
+(and (print kernel "1") (print kernel "2"))     ; writes "1"
+(or (print kernel "1") (print kernel "2"))      ; writes "12"
 ```
 
 
@@ -215,6 +265,14 @@ is a function and the number of arguments. (`kernel` is what a program writes wi
 ((print kernel "1") (print kernel "2"))
 ; writes "12"
 ; error: not a function
+
+(pair (print kernel "1"))
+; writes "1"
+; error: wrong number of arguments
+
+(x (print kernel "1"))      ; error: unbound variable
+
+(pair (id 1) (pair (id 2) (pair (id 3) nil)))   ; => (1 2 3)
 ```
 
 Brackets do not make a call, nor any other expression:
@@ -240,6 +298,16 @@ and `or`.
     (if (< 0 (first arguments)) (pong (- (first arguments) 1)) arguments)))
 (def pong (fn [n] (ping n 'a 'b)))
 (ping 1000000)                  ; => (0 a b)
+
+(def countdown (fn [n] (let [m n] (or (identical? m 0) (countdown (- m 1))))))
+(countdown 1000000)             ; => t
+
+(def descend (fn [n] (if (identical? n 0) 'done (descend (- n 1)))))
+(descend 100000)                ; => done
+
+; Each function that the loop makes keeps the `n` of its own turn.
+(def collect (fn [n all] (if (< 0 n) (collect (- n 1) (pair (fn [] n) all)) all)))
+(map (fn [f] (f)) (collect 3 nil))      ; => (1 2 3)
 ```
 
 Other calls take stack, as much as recursion a few thousand calls deep needs.

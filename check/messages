@@ -1,7 +1,7 @@
 # shellcheck shell=sh
 # What the scripts that check the errors of Lisp-0 share. To be sourced.
 
-# program_of SOURCE: the program of a source in a table. One that uses `kernel` is the body of
+# program_of SOURCE: the program of a source of one line. One that uses `kernel` is the body of
 # `main`, and any other is the whole program.
 program_of() {
     case $1 in
@@ -36,6 +36,23 @@ message_of() {
     40) echo 'cannot write file' ;;
     41) echo 'write failed' ;;
     *) echo "no error $1" ;;
+    esac
+}
+
+# ending_of ENDING HOW: sets ending_status and ending_stderr to what a program gives that ends with
+# `error: HOW` or `exits HOW`.
+# shellcheck disable=SC2034 # The script that sources this reads them.
+ending_of() {
+    case $1 in
+    error)
+        # A message that no error has matches no status.
+        ending_status=$(status_of "$2") || ending_status=-1
+        ending_stderr="error: $2"
+        ;;
+    exits)
+        ending_status=$2
+        ending_stderr=
+        ;;
     esac
 }
 

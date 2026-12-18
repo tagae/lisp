@@ -1,10 +1,10 @@
 #!/bin/sh
 
 # Checks every build of the interpreter that it is given, one per C compiler, as a whole: the
-# examples of the specifications in check/lisp0 (see check/examples), the programs there, and those
-# that check parts of the compiler, check/prelude.lisp and the assembler, with the instructions of
-# each architecture, each of which must write what its .stdout file holds and exit with status 0,
-# then the errors of check/errors.table and the command line.
+# examples of the specifications in check and check/lisp0 (see check/examples), and the program that
+# checks the assembler, with the instructions of each architecture, which must write what its
+# .stdout file holds and exit with status 0, then errors that no specification can state and the
+# command line.
 #
 # Usage, from the repository root: check/interpreter build/<compiler>/interpreter... (`make test`)
 
@@ -39,7 +39,9 @@ expect() {
     stderr=$(cat "$work/stderr")
     if [ "$status" -ne "$expected_status" ] || [ "$stdout" != "$expected_stdout" ] ||
         [ "$stderr" != "$expected_stderr" ]; then
-        echo "$interpreter $*: exit status $status, stdout: $stdout, stderr: $stderr"
+        echo "$interpreter $*: exit status $status, stderr: $stderr"
+        printf '%s\n' "$expected_stdout" >"$work/expected"
+        printf '%s\n' "$stdout" | diff -u -L expected -L actual "$work/expected" - || true
         failed=yes
     fi
 }
@@ -73,21 +75,18 @@ expect_specification() {
     examples=$work/$1
     check/examples "$1" "$examples"
     expect_program compiler/prelude.lisp check/support.lisp "$examples/program.lisp"
-    while read -r line side message; do
+    while read -r line side ending how; do
         [ "$side" = both ] || continue
-        expect "$(status_of "$message")" "$(cat "$examples/$line.stdout")" "error: $message" \
+        ending_of "$ending" "$how"
+        expect "$ending_status" "$(cat "$examples/$line.stdout")" "$ending_stderr" \
             compiler/prelude.lisp check/support.lisp "$examples/$line.lisp"
-    done <"$examples/errors"
+    done <"$examples/endings"
 }
 
 check_programs() {
-    for specification in check/lisp0/*.md; do
+    for specification in check/*.md check/lisp0/*.md; do
         expect_specification "$specification"
     done
-    for source in check/lisp0/*.lisp; do
-        expect_program compiler/prelude.lisp check/support.lisp "$source"
-    done
-    expect_program compiler/prelude.lisp check/support.lisp check/prelude.lisp
     for directory in compiler/*/; do
         arch=$(basename "$directory")
         expect_program compiler/prelude.lisp check/support.lisp compiler/assembler.lisp \
@@ -96,9 +95,6 @@ check_programs() {
 }
 
 check_errors() {
-    while read -r status source; do
-        expect_error "$status" "$(message_of "$status")" "$(program_of "$source")"
-    done <check/errors.table
     # No name refers to the kernel.
     expect_error 30 'unbound variable' kernel
     # `write` fails when stdout is closed.
@@ -121,9 +117,6 @@ check_command_line() {
     expect 30 '' 'error: unbound variable' "$work/empty.lisp"
     program idle "$idle"
     expect 0 '' '' "$work/idle.lisp"
-
-    program exit "$(program_of '(exit kernel 7) (exit kernel 8)')"
-    expect 7 '' '' "$work/exit.lisp"
 
     program streams "$(program_of "(write kernel 1 (bytes '(111))) (write kernel 2 (bytes '(101)))")"
     expect 0 o e "$work/streams.lisp"

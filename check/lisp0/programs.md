@@ -40,3 +40,62 @@ was made for.
 (let [say (printer kernel)] (say "a") (say "b"))
 ; writes "ab"
 ```
+
+
+Exit
+----
+
+`exit` ends the program at once, with a status from 0 to 255.
+
+```lisp
+(print kernel "a")
+(exit kernel 7)
+(print kernel "b")
+; writes "a"
+; exits 7
+
+; From inside a call, before the other operands.
+(def stop (fn [kernel] (exit kernel 3)))
+(pair (stop kernel) (print kernel "b"))     ; exits 3
+
+(exit kernel 0) (exit kernel 1)             ; exits 0
+(exit kernel 255)                           ; exits 255
+```
+
+
+Files
+-----
+
+`write-file` makes the file at a path hold the bytes of a bytevector, and nothing else, and is
+`nil`. `read-file` gives the whole of a file as a bytevector. The examples get the path of a file
+that they can write as their first argument.
+
+```lisp
+; The numbers from 0 on, by their low byte.
+(def counting-onto
+  (fn [count tail]
+    (if (< 0 count) (counting-onto (- count 1) (pair (remainder (- count 1) 256) tail)) tail)))
+(def counting (fn [count] (bytes (counting-onto count nil))))
+(def counts?
+  (fn [bytes i]
+    (or (identical? i (bytes-length bytes))
+        (and (identical? (bytes-get bytes i) (remainder i 256))
+             (counts? bytes (+ i 1))))))
+
+(def written-back
+  (fn [kernel path bytes]
+    (write-file kernel path bytes)
+    (read-file kernel path)))
+
+; Every byte, and more than is read at once.
+(let [large (written-back kernel (first arguments) (counting 200000))]
+  (list (bytes-length large) (counts? large 0)))
+; => (200000 t)
+
+(let [small (written-back kernel (first arguments) (counting 3))]
+  (list (bytes-length small) (counts? small 0)))
+; => (3 t)
+
+(bytes-length (written-back kernel (first arguments) (bytes nil)))   ; => 0
+(write-file kernel (first arguments) (bytes nil))                    ; => nil
+```

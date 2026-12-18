@@ -1,9 +1,10 @@
 #!/bin/sh
 
 # Checks that every error has its message and its exit status, that asking for more memory than the
-# heap can hold is one of them, and which error the reader and the evaluator report for a source. An
-# error ends the process, so each case takes a run of check-object, check-reader or check-eval (see
-# object.c, reader.c and eval.c), for every build that is given.
+# heap can hold is one of them, and the errors at the limits of the interpreter: a source that ends
+# after a backslash or nests too deep, and recursion too deep. An error ends the process, so each case
+# takes a run of check-object, check-reader or check-eval (see object.c, reader.c and eval.c), for
+# every build that is given.
 #
 # Usage, from the repository root: check/errors build/<compiler>... (`make test`)
 
@@ -16,13 +17,10 @@ set -o errexit -o nounset
 
 failed=
 
-# expect STATUS MESSAGE ARGUMENT...: a MESSAGE that holds `error:` is the whole output instead.
+# expect STATUS MESSAGE ARGUMENT...
 expect() {
     expected_status=$1
-    case $2 in
-    *error:*) expected=$2 ;;
-    *) expected="error: $2" ;;
-    esac
+    expected="error: $2"
     shift 2
     status=0
     output=$("$program" "$@" 2>&1) || status=$?
@@ -59,47 +57,14 @@ END
     done
 
     program=$build/check-reader
-    for source in ')' 'a)' '(' '(a (b)' "'" "(')" "a '" ']' '[a' '[a)' '(a]' "[']"; do
-        expect 16 'unbalanced form' read "$source"
-    done
+    # The source ends right after the backslash.
     # shellcheck disable=SC1003
-    # The backslashes belong to the Lisp-0 sources, which are in single quotes on purpose.
-    for source in '(a "b)' '"' '"abc\' '"abc\"'; do
-        expect 13 'unterminated string' read "$source"
-    done
-    # The first error in the source is the one reported.
-    expect 16 'unbalanced form' read ') "'
-    expect 13 'unterminated string' read '( "'
+    expect 13 'unterminated string' read '"abc\'
     # One level more than the reader allows.
     expect 37 'stack overflow' nest-lists 10001
     expect 37 'stack overflow' nest-quotes 10001
 
     program=$build/check-eval
-    for source in 'x' '(f)' '(def f (fn [] x)) (f)'; do
-        expect 30 'unbound variable' run "$source"
-    done
-    for source in '(1)' '("f")' "('pair 1 2)" '(nil)'; do
-        expect 31 'not a function' run "$source"
-    done
-    for source in '(pair 1)' '(pair 1 2 3)' '((fn [] 1) 2)' '((fn [a] a))' '((fn [a b] a) 1)'; do
-        expect 32 'wrong number of arguments' run "$source"
-    done
-    for source in '(quote)' '(quote a b)' '(if)' '(if t)' '(if t 1 2 3)' '(fn)' '(fn 1 1)' \
-        '(fn [1] 1)' '(def)' '(def x)' '(def x 1 2)' '(def 1 2)' '(let)' \
-        '(let a 1)' '(let [a] 1)' '(let [a 1 b] 1)' '(let ((a 1)) 1)' '(let [1 2] 1)' \
-        '(cond a)' '(cond ())' '(cond (t))' '(fn [])' '(let [])'; do
-        expect 17 'malformed special form' run "$source"
-    done
-
-    # What is evaluated before the error: the operator and the operands of a call before the checks
-    # on it.
-    expect 31 "1
-2
-error: not a function" run "((emit 1) (emit 2))"
-    expect 32 "1
-error: wrong number of arguments" run "(pair (emit 1))"
-    expect 30 "error: unbound variable" run "(x (emit 1))"
-
     # Recursion without end, through each place that recurses.
     for body in '(f) 1' '(pair 1 (f))' '((f))' '(if (f) 1)' '(cond ((f) 1))' '(and (f) 1)' \
         '(or (f) 1)' '(let [a (f)] a)' '(def x (f))' \

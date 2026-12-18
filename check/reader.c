@@ -1,6 +1,8 @@
 /*
- * Checks the reader (interpreter/reader.c). Each case reads a source and writes its forms back as
- * text (see print.h), which it compares with the expected text.
+ * Checks what only the interpreter's reader (interpreter/reader.c) does: it reads brackets as it
+ * does parentheses, takes a source of no bytes, and stops at a depth of nesting. Each case of
+ * reading writes the forms of a source back as text (see print.h), which it compares with the
+ * expected text.
  *
  * Usage: check-reader, built and run by `make test` with every C compiler in COMPILERS.
  *
@@ -16,7 +18,6 @@
 #include <string.h>
 
 #include "../interpreter/object.h"
-#include "../interpreter/symbol.h"
 #include "print.h"
 
 static int failures;
@@ -46,62 +47,14 @@ static void check_read(int line, const char *source, const char *expected) {
     }
 }
 
-static value first_form(const char *source) { return pair_first(read_text(source)); }
-
 static void check_forms(void) {
     CHECK_READ("", "()");
     CHECK_READ("  ; nothing\n", "()");
-    CHECK_READ("a", "(a)");
-    CHECK_READ("a b c", "(a b c)");
-    CHECK_READ("()", "(())");
-    CHECK_READ("(a)", "((a))");
-    CHECK_READ("(a (b c) () d)", "((a (b c) () d))");
-    CHECK_READ("(a;)\n)", "((a))");
-    CHECK_READ("0 7 -7 +7 0x1f", "(0 7 -7 7 31)");
-    CHECK_READ("1152921504606846975 -1152921504606846976",
-               "(1152921504606846975 -1152921504606846976)");
-    CHECK_READ("\"\" \"a b\" \"\\\"\\\\\\n\"", "(\"\" \"a b\" \"\\\"\\\\\\n\")");
     CHECK_READ("[]", "(())");
     CHECK_READ("[a (b [c]) d]", "((a (b (c)) d))");
-    CHECK_READ("'a", "((quote a))");
-    CHECK_READ("''a", "((quote (quote a)))");
-    CHECK_READ("'(a 'b) c", "((quote (a (quote b))) c)");
-    CHECK_READ("' ; why\n a", "((quote a))");
-    CHECK_READ("nil (nil) 'nil", "(() (()) (quote ()))");
-    CHECK_READ("nils ni NIL t", "(nils ni NIL t)");
-
-    /* What ends a word: blanks, parentheses, brackets, quotes and comments. */
-    CHECK_READ("a'b a(b)c a\"b\" a[b]c", "(a (quote b) a (b) c a \"b\" a (b) c)");
+    CHECK_READ("a[b]c", "(a (b) c)");
+    /* A carriage return alone is a blank, which does not end a comment. */
     CHECK_READ("a\rb\tc ;d\re\nf", "(a b c f)");
-    CHECK_READ("foo-bar? *x* a/b <= x.y A1 + - -x +x +-1 ...",
-               "(foo-bar? *x* a/b <= x.y A1 + - -x +x +-1 ...)");
-    CHECK_READ("12'a 12(b)", "(12 (quote a) 12 (b))");
-
-    /* Integers, at the limits of a fixnum too. */
-    CHECK_READ("007 -0 0x1F 0xaB -0x10 +0x10", "(7 0 31 171 -16 16)");
-    CHECK_READ("0xFFFFFFFFFFFFFFF -0x1000000000000000 000000000000000000000000000000001",
-               "(1152921504606846975 -1152921504606846976 1)");
-
-    /* Strings hold any byte but `"` and `\\`, which are escaped. */
-    CHECK_READ("\"a ( ) ' ; c\" \"a\"\"b\"", "(\"a ( ) ' ; c\" \"a\" \"b\")");
-    CHECK_READ("\"\\\\n\"", "(\"\\\\n\")");
-}
-
-static void check_identity(void) {
-    value forms = read_text("a a \"s\" \"s\" (b) (b) \"\" \"\"");
-    value x[8];
-    int i;
-
-    for (i = 0; i < 8; i++, forms = pair_rest(forms)) {
-        x[i] = pair_first(forms);
-    }
-    CHECK(x[0] == x[1]);
-    CHECK(x[0] == intern((const unsigned char *)"a", 1));
-    CHECK(x[2] != x[3]);
-    CHECK(x[4] != x[5]);
-    CHECK(x[6] != x[7]);
-    CHECK(first_form("nil") == NIL);
-    CHECK(first_form("t") == intern((const unsigned char *)"t", 1));
     CHECK(read_source(NULL, 0) == NIL);
 }
 
@@ -165,7 +118,6 @@ int main(int argc, char **argv) {
         return 2;
     }
     check_forms();
-    check_identity();
     check_limits();
     if (failures > 0) {
         fprintf(stderr, "check-reader: %d failed\n", failures);

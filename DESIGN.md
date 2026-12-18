@@ -6,8 +6,8 @@ directly.
 
 This document is a list of what is still to decide and to build. Much of it still describes what is
 built: that part is to move into the checks that `make test` runs, since a check cannot go out of
-date. Once nothing is left to move, the document is gone. How those checks are to read is still open
-(see [To design](#to-design)).
+date. It moves into a specification in Markdown (see `check/examples`) or into code. Once nothing is
+left to move, the document is gone.
 
 
 Objectives
@@ -80,12 +80,6 @@ To design
 
 Each of these is to be designed in a session of its own, and written down here before anything of it
 is built.
-
-**Checks that read as a specification.** The special forms and the primitives on values are stated
-in specifications, `check/lisp0/forms.md` and `check/lisp0/values.md`: Markdown documents whose
-examples `make test` runs on the interpreter and on the compiler (see `check/examples`). The other
-checks are still code. Open: whether every check moves into such specifications, or the checks go
-back to being code alone.
 
 **Authority in the full language.** The rules of Lisp-0 hold (see [Authority](#authority)), with
 narrower objects than the kernel to hand out: a directory, a file, a stream, a clock, a generator of
@@ -346,8 +340,8 @@ the accepted language's semantics, not under Lisp-0's. The accepted language mus
 strict superset of Lisp-0 that gives every Lisp-0 program exactly the same meaning. Growth may add
 constructs and give meaning to programs Lisp-0 leaves undefined. It must never change the meaning of
 a defined Lisp-0 program. This is why Lisp-0 leaves fixnum overflow undefined and rejects integer
-literals that do not fit a fixnum (see below): a later switch to bignum promotion must not change
-the meaning of the compiler's own code.
+literals that do not fit a fixnum (see `check/lisp0/syntax.md`): a later switch to bignum promotion
+must not change the meaning of the compiler's own code.
 
 **Lisp-0 is defined in full before any code is written, and frozen at the fixed point.** Between the
 two it can be amended, each change with its reason recorded here. After the freeze, a defect found
@@ -433,8 +427,9 @@ document are confirmed.
 
 ### Semantic rules
 
-The interpreter and the compiled runtime must agree on all of these. Anything not defined here is
-undefined, and the compiler source never does it.
+The interpreter and the compiled runtime must agree on all of these. Anything that neither this
+section nor the specifications in `check/lisp0` define is undefined, and the compiler source never
+does it.
 
 **Truthiness.** `nil` is the only falsy value, and it is also the empty list: a list is `nil` or a
 pair. It is written `nil` or `()`, and it is not a symbol. There are no booleans. Predicates return
@@ -453,31 +448,13 @@ adds to and nothing else can reach.
 Lisp-0 source is ASCII: the compiler rejects any byte above 127, so the full language is free to
 decide what a character is.
 
-**Source text.** Anywhere in a source file, comments and strings included, a byte is printable ASCII
-(32–126), a tab, a line feed or a carriage return. Any other byte is an error. That rules out the
-other control characters, NUL and DEL, which could otherwise hide in a string or a comment. The
-blanks are the space, the tab, the line feed and the carriage return. A comment runs from `;` to the
-next line feed, so a carriage return alone does not end it. A string holds any such byte, a raw line
-feed or tab included, except `"` and `\`, which are written as escapes. A string with another byte
-in 0–127 is built from a bytevector with `bytes->string`.
-
-**Symbol alphabet and reserved syntax.** A Lisp-0 symbol contains only letters, digits and
-`- ? ! * + / < > = .`, and does not start like an integer (see Literals). Besides these, the reader
-accepts `(`, `)`, `[`, `]`, `'`, `"` and `;`. These and the blanks end a symbol, so `a'b` reads as
-the symbol `a`, a quote and the symbol `b`. Every other ASCII punctuation character is rejected
-outside strings and comments. That reserves `{ } : # @ ^ ~ & % $ | \ _`, the backquote and the
-comma, so the later languages can give them a meaning without changing any Lisp-0 program.
+**Source text, symbols and literals** are stated in `check/lisp0/syntax.md`.
 
 **Brackets** hold the parameters of a `fn` and the bindings of a `let`, as they do in the full
 language, so that no language has two ways to write them. Anywhere else, a quoted datum included,
 they are a malformed special form, which leaves `[a b]` for the vectors of the later languages. They
 are syntax alone: no vector is made, and the operands of a call are passed on the stack. The
 interpreter reads them as it does parentheses, and the compiler tells them apart.
-
-**Literals.** An integer is an optional sign, `+` or `-`, and then decimal digits or, after `0x` in
-lower case, hexadecimal digits in either case. A word that starts like an integer, with an optional
-sign and then a digit, must be one: `1+` and `1.5` are errors, not symbols. A literal that does not
-fit a fixnum is an error. In a string, `\n`, `\\` and `\"` are the only escapes.
 
 **Programs.** A program is its top-level forms, evaluated in order, and then the call
 `(main kernel arguments)`, where `arguments` is the list of the strings after `--` on the command
@@ -506,9 +483,7 @@ it with another number is an error. One whose parameters are a name takes any nu
 Primitives have a fixed number: `+` takes two operands.
 
 **Evaluation order is left to right.** A call evaluates its operator, then its operands, then checks
-that the operator is a function and the number of arguments. A primitive checks its operands from
-left to right, the type of each before its range. A form that could fail in two ways therefore fails
-the same way on both sides.
+that the operator is a function and the number of arguments.
 
 **Proper tail calls.** Lisp-0 has no loop construct, so every loop is recursion, and proper tail
 calls are part of the language.
@@ -553,60 +528,9 @@ gives that string.
 * Shift counts must be in 0–63, and any other is `value out of range`. `lslv` and `asrv` use the
   count modulo 64, and in C a shift by 64 or more is undefined.
 
-**Errors.** Both sides check the type of every operand, every index, every argument count, division
-by zero and shift counts. Lisp-0 has a fixed table of errors, each with one message and one exit
-status. On an error, both sides write exactly that message to stderr and exit with that status: no
-values, no locations. A failing program therefore behaves identically on both sides, and the
-differential corpus compares failures as well as successes. Errors with more detail belong to the
-later languages.
+**Errors**, with their messages and exit statuses, are stated in `check/lisp0/errors.md`.
 
-The message is written as the line `error: <message>`. **Program errors** are wrong in the source
-itself:
-
-| Status | Message                  | When                                              |
-|--------|--------------------------|---------------------------------------------------|
-| 10     | `non-ASCII byte`         | a byte above 127, in the source or an argument    |
-| 11     | `bad character`          | a disallowed control character or punctuation     |
-| 12     | `bad escape`             | an escape other than `\n`, `\\` and `\"`          |
-| 13     | `unterminated string`    | the file ends inside a string                     |
-| 14     | `bad integer`            | a word that starts like an integer but is not one |
-| 15     | `integer out of range`   | a literal that does not fit a fixnum              |
-| 16     | `unbalanced form`        | an unclosed list, a stray `)` or `]`, a lone `'`  |
-| 17     | `malformed special form` | wrong shape, inner `def`, misplaced brackets      |
-| 18     | `reserved name`          | a reserved name used as a variable                |
-| 19     | `already defined`        | `def` of a defined name                           |
-
-The compiler rejects all of them before anything runs.
-**The interpreter checks only what it cannot read on or take a form apart without**: a string or a
-list that the file ends in (13 and 16), a stray `)` or `]` or a lone `'` (16), and a special form
-with a part missing, one too many, or something else where a name or a list belongs (17). The rest
-need code of their own, and the interpreter leaves them out: a byte, an escape or an integer that
-Lisp-0 does not allow (10 to 12, 14 and 15), the rest of 17, and 18 and 19. Under the interpreter a
-program that makes one of them is undefined. The bootstrap never runs one, because stage 1 compiles
-everything that the interpreter runs, and the compiler rejects it there. The differential corpus
-therefore tests these errors against lc1 alone.
-
-**Run-time errors:**
-
-| Status | Message                     | When                                    |
-|--------|-----------------------------|-----------------------------------------|
-| 30     | `unbound variable`          | reading an undefined global             |
-| 31     | `not a function`            | calling anything else                   |
-| 32     | `wrong number of arguments` | an arity mismatch                       |
-| 33     | `wrong type`                | an operand of the wrong type            |
-| 34     | `index out of range`        | an index outside a string or bytevector |
-| 35     | `value out of range`        | a number that a primitive cannot accept |
-| 36     | `division by zero`          | `quotient` by zero                      |
-| 37     | `stack overflow`            | recursion too deep                      |
-| 38     | `out of memory`             | the heap is exhausted                   |
-| 39     | `cannot read file`          | `read-file` fails                       |
-| 40     | `cannot write file`         | `write-file` fails                      |
-| 41     | `write failed`              | `write` fails                           |
-
-**Stack overflow and out of memory** are errors of the table, but also resource limits: where they
-happen is not defined and differs between the two sides. The differential corpus checks that
-unbounded recursion and allocation fail, never where. Each side detects stack overflow in its
-cheapest way:
+**Stack overflow** is a resource limit, and each side detects it in its cheapest way:
 
 * Compiled code has no check on calls. At start-up it maps a stack of its own for Lisp code, 8 MB
   with an inaccessible guard region of 1 MB below it. The depth then depends neither on `ulimit -s`
@@ -767,7 +691,7 @@ serves people writing Lisp belong in compiled code, never here, however little C
 * **Errors exit.** An error writes its message from the table and exits with its status. There is no
   recovery, so no `setjmp`.
 * **The compiler checks the source.** The interpreter leaves out the program errors that need code
-  of their own (see [Errors](#semantic-rules)).
+  of their own (see `check/lisp0/errors.md`).
 * **No collector.** Nothing on the heap is freed. It grows in blocks obtained from `malloc`, so no
   host has to grant it at once, and a reference into it is an offset, never a C pointer (C99 makes
   `uintptr_t` optional). Running out is an error from the table.

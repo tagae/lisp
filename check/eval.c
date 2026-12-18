@@ -1,7 +1,8 @@
 /*
- * Checks the evaluator (interpreter/eval.c). Each case evaluates the forms of a source in turn and
- * writes the value of the last one as text (see print.h), which it compares with the expected text.
- * The cases share their globals.
+ * Checks what the evaluator (interpreter/eval.c) does that a program cannot see, or that is its
+ * own: that a loop leaves no frame behind, and how deep recursion can go. Each case evaluates the
+ * forms of a source in turn and writes the value of the last one as text (see print.h), which it
+ * compares with the expected text. The cases share their globals.
  *
  * The primitives are not those of the language, but a few that the cases need.
  *
@@ -42,47 +43,17 @@ static value test_first(const value *x) { return is_pair(x[0]) ? pair_first(x[0]
 
 static value test_rest(const value *x) { return is_pair(x[0]) ? pair_rest(x[0]) : NIL; }
 
-static value test_same(const value *x) { return truth_of(x[0] == x[1]); }
-
 static value test_zero(const value *x) { return truth_of(x[0] == make_fixnum(0)); }
 
 static value test_down(const value *x) { return x[0] - make_fixnum(1); }
-
-/* Writes its argument on a line of its own, and returns it: the cases of order watch it. */
-static value test_emit(const value *x) {
-    struct text text;
-
-    print_value(&text, x[0]);
-    printf("%s\n", text.data);
-    fflush(stdout);
-    return x[0];
-}
-
-/* The last value that `note` was given comes first. */
-static value test_note(const value *x) {
-    value notes = intern((const unsigned char *)"notes", 5);
-
-    symbol_set_global(notes, make_pair(x[0], symbol_global(notes)));
-    return x[0];
-}
-
-static value test_forget_notes(const value *x) {
-    (void)x;
-    symbol_set_global(intern((const unsigned char *)"notes", 5), NIL);
-    return NIL;
-}
 
 static void set_up(void) {
     eval_init();
     define_primitive("pair", 2, test_pair);
     define_primitive("first", 1, test_first);
     define_primitive("rest", 1, test_rest);
-    define_primitive("same?", 2, test_same);
     define_primitive("zero?", 1, test_zero);
     define_primitive("down", 1, test_down);
-    define_primitive("emit", 1, test_emit);
-    define_primitive("note", 1, test_note);
-    define_primitive("forget-notes", 0, test_forget_notes);
 }
 
 static value run(const char *source) {
@@ -103,121 +74,6 @@ static void check_eval(int line, const char *source, const char *expected) {
         fprintf(stderr, "check/eval.c:%d: got %s, expected %s\n", line, text.data, expected);
         failures++;
     }
-}
-
-static void check_atoms_and_quote(void) {
-    CHECK_EVAL("5", "5");
-    CHECK_EVAL("-5", "-5");
-    CHECK_EVAL("\"s\"", "\"s\"");
-    CHECK_EVAL("nil", "()");
-    CHECK_EVAL("()", "()");
-    CHECK_EVAL("t", "t");
-    CHECK_EVAL("'a", "a");
-    CHECK_EVAL("'(a (b 1) \"c\")", "(a (b 1) \"c\")");
-    CHECK_EVAL("pair", "fn");
-    /* Each literal is one object, and no other literal is it. */
-    CHECK_EVAL("(def s (fn [] \"s\")) (same? (s) (s))", "t");
-    CHECK_EVAL("(def l (fn [] '(1))) (same? (l) (l))", "t");
-    CHECK_EVAL("(same? \"s\" \"s\")", "()");
-    CHECK_EVAL("(same? '(1) '(1))", "()");
-}
-
-static void check_conditionals(void) {
-    CHECK_EVAL("(if t 1 2)", "1");
-    CHECK_EVAL("(if nil 1 2)", "2");
-    CHECK_EVAL("(if 0 1 2)", "1");
-    CHECK_EVAL("(if \"\" 1 2)", "1");
-    CHECK_EVAL("(if nil 1)", "()");
-    CHECK_EVAL("(if t 1)", "1");
-    /* The branch that is not taken is not evaluated. */
-    CHECK_EVAL("(if t 1 (undefined))", "1");
-
-    CHECK_EVAL("(cond)", "()");
-    CHECK_EVAL("(cond (nil 1))", "()");
-    CHECK_EVAL("(cond (nil 1) (t 2) (t 3))", "2");
-    CHECK_EVAL("(cond (nil (undefined)) (7 3))", "3");
-
-    CHECK_EVAL("(and)", "t");
-    CHECK_EVAL("(and 1)", "1");
-    CHECK_EVAL("(and 1 2 3)", "3");
-    CHECK_EVAL("(and 1 nil (undefined))", "()");
-    CHECK_EVAL("(or)", "()");
-    CHECK_EVAL("(or nil)", "()");
-    CHECK_EVAL("(or nil 2 (undefined))", "2");
-    CHECK_EVAL("(or nil nil 3)", "3");
-}
-
-static void check_variables(void) {
-    CHECK_EVAL("(def x 1)", "()");
-    CHECK_EVAL("x", "1");
-    /* A function can refer to a global that is defined later. */
-    CHECK_EVAL("(def f (fn [] later)) (def later 3) (f)", "3");
-
-    CHECK_EVAL("(let [] 1)", "1");
-    CHECK_EVAL("(let [a 1 b 2] (pair a b))", "(1 . 2)");
-    /* A binding sees those before it, and hides one of its name. */
-    CHECK_EVAL("(def y 'global) (let [y 'local z y] z)", "local");
-    CHECK_EVAL("(let [z y y 'local] z)", "global");
-    CHECK_EVAL("(let [a 1 a (pair a a)] a)", "(1 . 1)");
-    CHECK_EVAL("(let [a 1 f (fn [] a) a 2] (pair (f) a))", "(1 . 2)");
-    CHECK_EVAL("(def f (fn [y] (let [y 'inner z y] (pair y z)))) (f 'outer)", "(inner . inner)");
-    CHECK_EVAL("(let [a 1] (let [a 2] a) a)", "1");
-    CHECK_EVAL("(let [x 'local] x)", "local");
-    CHECK_EVAL("(let [pair first] (pair '(9)))", "9");
-}
-
-static void check_functions(void) {
-    CHECK_EVAL("((fn [] 1))", "1");
-    CHECK_EVAL("((fn [a b] b a) 1 2)", "1");
-    CHECK_EVAL("((fn [f] (f 1 2)) pair)", "(1 . 2)");
-    CHECK_EVAL("(def apply1 (fn [f x] (f x))) (apply1 (fn [a] (pair a a)) 1)", "(1 . 1)");
-    CHECK_EVAL("(def make (fn [a] (fn [b] (pair a b))))"
-               "(def one (make 1)) (def two (make 2)) (pair (one 3) (two 4))",
-               "((1 . 3) 2 . 4)");
-    /* A closure keeps the bindings of a `let`, in a function and at top level. */
-    CHECK_EVAL("(def f (fn [] (let [a 'kept] (fn [] a)))) (def g (f)) (f) (g)", "kept");
-    CHECK_EVAL("(def h (let [a 'top] (fn [] a))) (h)", "top");
-    CHECK_EVAL("(def three (fn [a] (fn [b] (fn [] (pair a b))))) (((three 1) 2))", "(1 . 2)");
-    /* Arguments that wait while another call is made. */
-    CHECK_EVAL("(def id (fn [x] x)) (pair (id 1) (pair (id 2) (id 3)))", "(1 2 . 3)");
-    /* Bindings that wait while the next value of a `let` is computed. */
-    CHECK_EVAL("(def f (fn [x] (let [a (id x) b (let [c 'c] (id c)) d (id x)]"
-               "  (pair a (pair b d))))) (f 'x)",
-               "(x c . x)");
-    /* What a `let` that is not in tail position bound is gone after it. */
-    CHECK_EVAL("(def f (fn [a] (let [a 2] a) a)) (f 1)", "1");
-    /* A name in place of the parameters takes all the arguments, as a list. */
-    CHECK_EVAL("((fn all all))", "()");
-    CHECK_EVAL("((fn all all) 1 (pair 2 3) 4)", "(1 (2 . 3) 4)");
-    CHECK_EVAL("(def f (fn all (fn [] all))) ((f 1 2))", "(1 2)");
-    CHECK_EVAL("(def f (fn all (if (first all) (f nil 'b) (rest all)))) (f 'a)", "(b)");
-}
-
-static void check_bodies(void) {
-    /* The value of a body is that of its last expression. */
-    CHECK_EVAL("((fn [] 1 2))", "2");
-    CHECK_EVAL("(let [] 1 2)", "2");
-    CHECK_EVAL("(let [a 1] a 2)", "2");
-    CHECK_EVAL("(cond (t 1 2))", "2");
-    CHECK_EVAL("(cond (nil 1 2) (3 4 5))", "5");
-    /* All of them see the parameters and the bindings. */
-    CHECK_EVAL("((fn [a] a (pair a a)) 1)", "(1 . 1)");
-    CHECK_EVAL("(let [a 1] a (pair a a))", "(1 . 1)");
-    /* A function that takes all its arguments has a body as well. */
-    CHECK_EVAL("((fn all 1 all) 2 3)", "(2 3)");
-}
-
-static void check_order(void) {
-    CHECK_EVAL("(def notes nil)", "()");
-    CHECK_EVAL("((let [] (note 'f) pair) (note 1) (note 2)) notes", "(2 1 f)");
-    CHECK_EVAL("(forget-notes) ((fn [] (note 1) (note 2))) notes", "(2 1)");
-    CHECK_EVAL("(forget-notes) (let [] (note 1) (note 2)) notes", "(2 1)");
-    CHECK_EVAL("(forget-notes) (let [a (note 1)] (note 2) (note 3)) notes", "(3 2 1)");
-    CHECK_EVAL("(forget-notes) (cond ((note nil) 0) (t (note 1) (note 2))) notes", "(2 1 ())");
-    CHECK_EVAL("(forget-notes) (let [a (note 1) b (note 2)] (note 3)) notes", "(3 2 1)");
-    CHECK_EVAL("(forget-notes) (and (note 1) (note nil) (note 3)) notes", "(() 1)");
-    CHECK_EVAL("(forget-notes) (or (note nil) (note 2) (note 3)) notes", "(2 ())");
-    CHECK_EVAL("(forget-notes) (cond ((note nil) (note 1)) ((note 2) (note 3))) notes", "(3 2 ())");
 }
 
 /* Loops far longer than the depth allows, through every tail position. */
@@ -287,12 +143,6 @@ int main(int argc, char **argv) {
     if (argc > 1) {
         return 2;
     }
-    check_atoms_and_quote();
-    check_conditionals();
-    check_variables();
-    check_functions();
-    check_bodies();
-    check_order();
     check_tail_calls();
     check_depth();
     if (failures > 0) {
